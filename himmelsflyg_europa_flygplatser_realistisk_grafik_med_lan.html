@@ -7715,8 +7715,8 @@
         })),
         runways: ap.runways.map(rw => ({ id: rw.id, length: rw.length, width: rw.width, rot: rw.rot }))
       })),
-      switchPlane: type => selectAircraft(type === 'boeing' ? 3 : 2),
-      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : null
+      switchPlane: type => selectAircraft(type === 'boeing' ? 3 : type === 'gripen' ? 1 : 2),
+      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : null
     };
 </script>
 <script>
@@ -7742,6 +7742,12 @@
       maxPassengers: 400,
       baseTankLiters: 216840,   // 216 840 L (verklig tankvolym)
       fuelBurnPerSec: 185
+    },
+    gripen: {
+      name: 'JAS 39 Gripen E',
+      maxPassengers: 0,
+      baseTankLiters: 3400,     // ~3 400 L intern bränslekapacitet
+      fuelBurnPerSec: 8
     }
   };
 
@@ -7806,13 +7812,15 @@
     active: true,
     fuel: {
       cessna: 212,
-      boeing: 60000
+      boeing: 60000,
+      gripen: 3400
     },
     ownedPaints: { default: true },
-    paint: { cessna: '#ffffff', boeing: '#ffffff' },
+    paint: { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff' },
     upgrades: {
       cessna: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
-      boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
+      boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
     },
     passengers: {
       count: 0,
@@ -7942,6 +7950,7 @@
         <div>
           <button id="fs-btn-cessna">Cessna (5 st)</button>
           <button id="fs-btn-boeing">Boeing (400 st)</button>
+          <button id="fs-btn-gripen">Gripen (fighter)</button>
         </div>
       </div>
       <div class="fs-row" style="margin-top:4px">
@@ -8322,6 +8331,7 @@
   // Knappar & kortkommandon
   document.getElementById('fs-btn-cessna').onclick = () => selectPlane('cessna');
   document.getElementById('fs-btn-boeing').onclick = () => selectPlane('boeing');
+  document.getElementById('fs-btn-gripen').onclick = () => selectPlane('gripen');
   document.getElementById('fs-open-garage').onclick = () => openModal('garage');
   document.getElementById('fs-open-fuel').onclick = () => openModal('fuel');
   document.getElementById('fs-open-pax').onclick = () => openModal('terminal');
