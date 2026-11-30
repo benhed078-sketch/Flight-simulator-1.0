@@ -1037,13 +1037,18 @@
       const startX = -((count - 1) * Math.min(15, (apronW - 20) / (count - 1))) / 2;
       const spacing = count > 1 ? Math.min(15, (apronW - 20) / (count - 1)) : 0;
       const gateZ = apronD * 0.5 - (ap.size === 1 ? 7 : 9);
-      return Array.from({ length: count }, (_, i) => ({
-        id: `${ap.id}-G${i + 1}`,
-        label: `Gate ${String.fromCharCode(65 + i)}`,
-        localX: startX + i * spacing,
-        localZ: gateZ,
-        waiting: paxBySize[ap.size][i] || 0
-      }));
+      const otherAirports = EUROPE_DATA.airports.filter(a => a.id !== ap.id && !a.serviceOnly);
+      return Array.from({ length: count }, (_, i) => {
+        const dest = otherAirports.length ? otherAirports[Math.floor(Math.random() * otherAirports.length)] : null;
+        return {
+          id: `${ap.id}-G${i + 1}`,
+          label: `Gate ${String.fromCharCode(65 + i)}`,
+          localX: startX + i * spacing,
+          localZ: gateZ,
+          waiting: paxBySize[ap.size][i] || 0,
+          destId: dest ? dest.id : null
+        };
+      });
     }
 
     /**
@@ -7760,7 +7765,8 @@
           label: gate.label,
           x: ap.x + gate.localX * Math.cos(ap.rotation) + gate.localZ * Math.sin(ap.rotation),
           z: ap.z - gate.localX * Math.sin(ap.rotation) + gate.localZ * Math.cos(ap.rotation),
-          waiting: gate.waiting
+          waiting: gate.waiting,
+          destId: gate.destId || null
         })),
         runways: ap.runways.map(rw => ({ id: rw.id, length: rw.length, width: rw.width, rot: rw.rot }))
       })),
@@ -7873,7 +7879,9 @@
     },
     passengers: {
       count: 0,
-      destAirportId: null
+      destAirportId: null,
+      usedAutoFlight: false,
+      usedAutoland: false
     },
     activeZone: null,
     insideAirport: null
@@ -8168,21 +8176,19 @@
       const gate = currentAirport?.gates.find(g => g.id === gateId);
       const waiting = gate ? gate.waiting : 0;
       const availableSeats = Math.min(waiting, mod.maxPassengers);
+      const destAp = gate && gate.destId ? AIRPORTS.find(a => a.id === gate.destId) : null;
       modal.innerHTML = `
         <div class="fs-row" style="margin-top:0"><strong>🧳 Boarding – ${gate ? gate.label : 'ingen gate vald'}</strong><button id="fs-close" style="background:#dc2626">Stäng</button></div>
         <p>${gate
           ? `${waiting} passagerare väntar vid ${gate.label}. ${mod.planeName} kan ta ${mod.maxPassengers}.`
           : 'Kör fram till en markerad Gate-plats vid en passagerartunnel för att hämta passagerare.'}</p>
         ${gate && waiting > 0 ? `
-          <div class="fs-grid">
-            ${AIRPORTS.filter(a => a.id !== curAp && !a.serviceOnly).map(dest => `
-              <div class="fs-card">
-                <strong>${dest.name}</strong>
-                <div style="font-size:11px;color:#cbd5e1;margin:4px 0">${availableSeats} passagerare → $${availableSeats}</div>
-                <button style="width:100%" data-dest="${dest.id}">Gå ombord</button>
-              </div>
-            `).join('')}
+          <div class="fs-card">
+            <strong>${destAp ? destAp.name : 'Okänt resmål'}</strong>
+            <div style="font-size:11px;color:#cbd5e1;margin:4px 0">${availableSeats} passagerare × $${PAY_PER_PASSENGER} = $${(availableSeats * PAY_PER_PASSENGER).toLocaleString()}</div>
+            ${destAp ? `<button style="width:100%" data-dest="${gate.destId}">Gå ombord → ${destAp.name}</button>` : `<p style="color:#fbbf24">Inget resmål är bokat vid denna gate.</p>`}
           </div>
+          <p style="font-size:11px;color:#93c5fd;margin-top:6px">Passagerarna har förbokat resmål – destinationen går inte att välja.</p>
         ` : `<p style="color:#fbbf24">Inga passagerare kan hämtas här just nu.</p>`}
       `;
       modal.querySelectorAll('[data-dest]').forEach(btn => {
@@ -8272,10 +8278,33 @@
     const count = Math.min(gate.waiting, AIRCRAFT_DATA[type].maxPassengers);
     if (count <= 0) return toast('Inga passagerare väntar vid den här gaten!');
     gate.waiting -= count;
+    let dest = destId || gate.destId;
+    if (!dest || dest === airportId) {
+      const others = AIRPORTS.filter(a => a.id !== airportId && !a.serviceOnly);
+      dest = others.length ? others[Math.floor(Math.random() * others.length)].id : null;
+    }
+    if (!dest) { gate.waiting += count; return toast('Inget resmål är tillgängligt!'); }
     state.passengers.count = count;
-    state.passengers.destAirportId = destId;
+    state.passengers.destAirportId = dest;
     state.passengers.originGateId = gateId;
-    toast(`Hämtade ${count} passagerare vid ${gate.label} till ${destId}`);
+    state.passengers.usedAutoFlight = false;
+    state.passengers.usedAutoland = false;
+    const destAp = AIRPORTS.find(a => a.id === dest);
+    toast(`Hämtade ${count} passagerare vid ${gate.label} – resmål: ${destAp ? destAp.name : dest}`);
+  }
+
+  function abortTrip() {
+    if (state.passengers.count <= 0) return toast('Du har inga passagerare ombord!');
+    const n = state.passengers.count;
+    const originAp = AIRPORTS.find(a => a.gates.some(g => g.id === state.passengers.originGateId));
+    const gate = originAp?.gates.find(g => g.id === state.passengers.originGateId);
+    if (gate) gate.waiting += n;
+    state.passengers.count = 0;
+    state.passengers.destAirportId = null;
+    state.passengers.originGateId = null;
+    state.passengers.usedAutoFlight = false;
+    state.passengers.usedAutoland = false;
+    toast(`Resan avbruten – ${n} passagerare tillbaka vid ${gate ? `${originAp.name} ${gate.label}` : 'avgångsgaten'} (ingen betalning)`);
   }
 
   // Uppdatera logiken varje frame med ditt plans position & fart
@@ -8344,12 +8373,15 @@
         );
         if (arrivalGate) {
           const pax = state.passengers.count;
-          const pay = pax * PAY_PER_PASSENGER;
+          const mult = (state.passengers.usedAutoFlight ? 0.5 : 1) * (state.passengers.usedAutoland ? 0.8 : 1);
+          const pay = Math.round(pax * PAY_PER_PASSENGER * mult);
           state.money += pay;
           state.passengers.count = 0;
           state.passengers.destAirportId = null;
           state.passengers.originGateId = null;
-          toast(`Passagerarna gick av vid ${arrivalGate.label}! +$${pay}`);
+          state.passengers.usedAutoFlight = false;
+          state.passengers.usedAutoland = false;
+          toast(`Passagerarna gick av vid ${arrivalGate.label}! +$${pay.toLocaleString()}${mult < 1 ? ` (${Math.round(mult * 100)}% – autopilot använd)` : ''}`);
         }
       }
     }
@@ -8363,6 +8395,7 @@
     document.getElementById('fs-loan-info').textContent = `Lån: $${Math.ceil(state.loan).toLocaleString()}`;
     document.getElementById('fs-plane').textContent = mod.planeName;
     document.getElementById('fs-pax').textContent = `${state.passengers.count} / ${mod.maxPassengers}`;
+    document.getElementById('fs-abort').style.display = state.passengers.count > 0 ? 'inline-block' : 'none';
     document.getElementById('fs-fuel').textContent = `${Math.round(curFuel).toLocaleString()} / ${mod.maxFuel.toLocaleString()} L`;
     document.getElementById('fs-fuel-bar').style.width = `${Math.round((curFuel / mod.maxFuel) * 100)}%`;
 
@@ -8370,7 +8403,8 @@
     if (!state.active) {
       statusEl.textContent = 'Välj Cessna eller Boeing för att använda flygsystemen';
     } else if (state.passengers.count > 0) {
-      statusEl.textContent = `Uppdrag: Flyg till ${state.passengers.destAirportId} ($${state.passengers.count})`;
+      const destAp = AIRPORTS.find(a => a.id === state.passengers.destAirportId);
+      statusEl.textContent = `Uppdrag: Flyg till ${destAp ? destAp.name : state.passengers.destAirportId} ($${state.passengers.count})`;
     } else if (currentAirport) {
       statusEl.textContent = currentAirport.serviceOnly
         ? `Inne på ${currentAirport.name} – endast tankning & garage (2 korsande banor)`
@@ -8411,6 +8445,7 @@
   document.getElementById('fs-open-garage').onclick = () => openModal('garage');
   document.getElementById('fs-open-fuel').onclick = () => openModal('fuel');
   document.getElementById('fs-open-pax').onclick = () => openModal('terminal');
+  document.getElementById('fs-abort').onclick = () => abortTrip();
 
   // Menyerna använder enbart sina egna knappar. Spelets befintliga kortkommandon lämnas orörda.
 
@@ -8455,6 +8490,7 @@
     refuel,
     takeLoan,
     boardPassengers,
+    abortTrip,
     update
   };
 })();
