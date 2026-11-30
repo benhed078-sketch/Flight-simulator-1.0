@@ -7211,6 +7211,7 @@
     }
     // AUTOFLIGHT (kartklick): styr mot vald punkt, håller säker höjd, kopplas bort med spakrörelser
     function autoFlyStep(dt) {
+      if (!S.autoFlight || S.crashed) return;
       const t = S.autoFlight;
       const dx = t.x - S.pos.x, dz = t.z - S.pos.z;
       const dist = Math.hypot(dx, dz);
@@ -7218,12 +7219,18 @@
       const wantYaw = Math.atan2(-dx / dist, -dz / dist);
       _e.setFromQuaternion(S.q, 'YXZ');
       const yawErr = wrapA(wantYaw - _e.y);
-      const bankDes = MathUtils.clamp(yawErr * 1.4, -.55, .55);
-      S.ci.r = MathUtils.clamp((bankDes - _e.z) * 2.5 - S.w.z * .6, -1, 1);
-      S.ci.y = MathUtils.clamp(-A.beta * 1.5, -1, 1);
-      const targetY = Math.max(terrainH(t.x, t.z), terrainH(S.pos.x, S.pos.z)) + 600;
-      S.ci.p = MathUtils.clamp((targetY - S.pos.y) / 2500, -.3, .35);
-      S.throttle = Math.max(S.throttle, .55);
+      const bankDes = MathUtils.clamp(yawErr * 1.2, -.4, .4);
+      const groundAhead = Math.max(
+        terrainH(S.pos.x, S.pos.z),
+        terrainH(S.pos.x + S.v.x * 8, S.pos.z + S.v.z * 8),
+        terrainH(t.x, t.z)
+      );
+      const pitchDes = MathUtils.clamp((groundAhead + 800 - S.pos.y) / 4000, -.12, .3);
+      const k = 1 - Math.exp(-4 * dt);
+      S.ci.r += (MathUtils.clamp((bankDes - _e.z) * 2 - S.w.z * .5, -.8, .8) - S.ci.r) * k;
+      S.ci.y += (MathUtils.clamp(-A.beta * 1.2, -.5, .5) - S.ci.y) * k;
+      S.ci.p += (pitchDes - S.ci.p) * k;
+      if (S.throttle < .6) S.throttle = Math.min(.6, S.throttle + dt * .8);
     }
     function autoland(dt) {
       const ap = S.auto, rw = ap.rw, Vapp = VAPP[currentId];
@@ -7487,7 +7494,7 @@
       const ab = currentId === 1 && S.throttle > .9;
       let warn = '';
       const apTxt = (S.auto ? `<div class="small" style="color:#4ade80"><b>🛬 AUTOLAND</b> · ${S.auto.rw.name} · ${S.auto.phase === 'approach' ? 'inflygning' : S.auto.phase === 'flare' ? 'flare' : 'utrullning'}</div>` : '') +
-        (S.autoFlight ? `<div class="small" style="color:#60a5fa"><b>🛫 AUTOFLIGHT</b> · ${Math.round(Math.hypot(S.autoFlight.x - S.pos.x, S.autoFlight.z - S.pos.z) / 1000)} km kvar · rör spakarna för att avbryta</div>` : '');
+        (S.autoFlight ? `<div class="small" style="color:#60a5fa"><b>🛫 AUTOFLIGHT → ${S.autoFlight.name || 'mål'}</b> · ${Math.round(Math.hypot(S.autoFlight.x - S.pos.x, S.autoFlight.z - S.pos.z) / 1000)} km kvar · rör spakarna för att avbryta</div>` : '');
       if (A.stall) warn = '⚠ STALL – SÄNK NOSEN & GE GAS';
       else if (!S.onGround && S.pos.y - Math.max(terrainH(S.pos.x, S.pos.z), 0) < 40 && A.vs < -6) warn = '⚠ TERRAIN – DRA UPP';
       else if (P.retractable && !S.gear && !S.onGround && S.pos.y - Math.max(terrainH(S.pos.x, S.pos.z), 0) < 90 && kmh < 320) warn = '⚠ FÄLL UT LANDNINGSSTÄLLET (G)';
@@ -7605,9 +7612,10 @@
       minimap = new MinimapHUD($('minimap'), geo, (x, z) => {
         if (free.on) toggleFree();
         if (S.crashed) { clearWreck(); clearCrashFx(); S.crashed = false; plane.visible = true; $('crashrep').style.display = 'none'; }
+        if (S.onGround) { msg('🛫 AutoFlight kan bara slås på i luften', 2000); return; }
         S.engine = true;
         S.auto = null;
-        S.autoFlight = { x: x * K, z: z * K };
+        S.autoFlight = { x: x * K, z: z * K, name: geo.getRegionName(x, z) };
         const fsState = window.FlightSystems && window.FlightSystems.state;
         if (fsState && fsState.passengers.count > 0) fsState.passengers.usedAutoFlight = true;
         msg(`🛫 AutoFlight mot ${geo.getRegionName(x, z)} · rör spakarna för att avbryta`, 2600);
