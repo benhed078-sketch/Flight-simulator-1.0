@@ -379,12 +379,12 @@
   </div>
   <div id="mapwrap" class="panel">
     <canvas id="minimap" width="240" height="168"></canvas>
-    <div>5× Europa · Klicka på kartan för att flyga dit</div>
+    <div>5× Europa · Klicka = AutoFlight · Dubbelklicka = teleport</div>
   </div>
   <div id="ai"><div class="sky"></div><div class="wing"></div></div>
   <div id="help" class="panel">
     <b>Styr:</b> W/S nos · A/D roll · Q/E sidroder · ↑/↓ gasa/bromsa (även Shift/Z) · [ ] trim · F klaffar · G ställ · B broms · V luftbroms<br>
-    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · M/högerklick robot · <b>X</b> byt läge<br>
+    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · M/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · Karta: klick = AutoFlight, dubbelklick = teleport<br>
     <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
   </div>
   <div id="touch"><button id="tFire">🔥</button><button id="tUp">⛽+</button><button id="tDn">⛽−</button></div>
@@ -2709,11 +2709,12 @@
      * =========================================================================
      */
     class MinimapHUD {
-      constructor(canvas, geography, onSelectCoords) {
+      constructor(canvas, geography, onSelectCoords, onTeleport) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d');
         this.geography = geography;
         this.onSelectCoords = onSelectCoords;
+        this.onTeleport = onTeleport || onSelectCoords;
         this.baseImage = null;
 
         this.preRenderMap();
@@ -2785,17 +2786,30 @@
       }
 
       bindInteraction() {
-        const handleClick = (clientX, clientY) => {
+        const posFromEvent = (clientX, clientY) => {
           const rect = this.canvas.getBoundingClientRect();
           const cx = ((clientX - rect.left) / rect.width) * this.canvas.width;
           const cy = ((clientY - rect.top) / rect.height) * this.canvas.height;
-          const { x, z } = this.canvasToWorld(cx, cy);
-          this.onSelectCoords(x, z);
+          return this.canvasToWorld(cx, cy);
         };
 
-        this.canvas.addEventListener('mousedown', (e) => handleClick(e.clientX, e.clientY));
+        let singleTimer = null;
+        const scheduleSingle = (clientX, clientY) => {
+          if (singleTimer) return;
+          const { x, z } = posFromEvent(clientX, clientY);
+          singleTimer = setTimeout(() => { singleTimer = null; this.onSelectCoords(x, z); }, 260);
+        };
+
+        this.canvas.addEventListener('click', (e) => {
+          if (e.detail === 1) scheduleSingle(e.clientX, e.clientY);
+        });
+        this.canvas.addEventListener('dblclick', (e) => {
+          if (singleTimer) { clearTimeout(singleTimer); singleTimer = null; }
+          const { x, z } = posFromEvent(e.clientX, e.clientY);
+          this.onTeleport(x, z);
+        });
         this.canvas.addEventListener('touchstart', (e) => {
-          if (e.touches.length > 0) handleClick(e.touches[0].clientX, e.touches[0].clientY);
+          if (e.touches.length > 0) scheduleSingle(e.touches[0].clientX, e.touches[0].clientY);
         }, { passive: true });
       }
     }
@@ -7185,7 +7199,26 @@
       const side = _lp.x < 0 ? -1 : 1;
       S.auto = { rw: best, side, ti: 0, pi: 0, phase: 'approach' };
       S.engine = true;
+      S.autoFlight = null;
+      const fsState = window.FlightSystems && window.FlightSystems.state;
+      if (fsState && fsState.passengers.count > 0) fsState.passengers.usedAutoland = true;
       msg(`🛬 AUTOLANDNING PÅ<br><small>${best.name} · N = avbryt · rör styrspakarna för att ta över</small>`, 3500);
+    }
+    // AUTOFLIGHT (kartklick): styr mot vald punkt, håller säker höjd, kopplas bort med spakrörelser
+    function autoFlyStep(dt) {
+      const t = S.autoFlight;
+      const dx = t.x - S.pos.x, dz = t.z - S.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 2000) { S.autoFlight = null; msg('✅ AutoFlight framme – du har kontrollen', 2200); return; }
+      const wantYaw = Math.atan2(-dx / dist, -dz / dist);
+      _e.setFromQuaternion(S.q, 'YXZ');
+      const yawErr = wrapA(wantYaw - _e.y);
+      const bankDes = MathUtils.clamp(yawErr * 1.4, -.55, .55);
+      S.ci.r = MathUtils.clamp((bankDes - _e.z) * 2.5 - S.w.z * .6, -1, 1);
+      S.ci.y = MathUtils.clamp(-A.beta * 1.5, -1, 1);
+      const targetY = Math.max(terrainH(t.x, t.z), terrainH(S.pos.x, S.pos.z)) + 600;
+      S.ci.p = MathUtils.clamp((targetY - S.pos.y) / 2500, -.3, .35);
+      S.throttle = Math.max(S.throttle, .55);
     }
     function autoland(dt) {
       const ap = S.auto, rw = ap.rw, Vapp = VAPP[currentId];
@@ -7299,8 +7332,9 @@
         rT = MathUtils.clamp(rT, -1, 1);
         const yT = (keys.KeyQ ? 1 : 0) - (keys.KeyE ? 1 : 0);
         if (S.auto && (Math.abs(pT) > .3 || Math.abs(rT) > .3 || keys.KeyQ || keys.KeyE)) { S.auto = null; msg('✋ Autolandning bortkopplad – du har kontrollen', 2000); }
+        if (S.autoFlight && (Math.abs(pT) > .3 || Math.abs(rT) > .3 || keys.KeyQ || keys.KeyE)) { S.autoFlight = null; msg('✋ AutoFlight bortkopplad – du har kontrollen', 2000); }
         const k = 1 - Math.exp(-8 * dt);
-        if (!S.auto) { S.ci.p += (pT - S.ci.p) * k; S.ci.r += (rT - S.ci.r) * k; S.ci.y += (yT - S.ci.y) * k; }
+        if (!S.auto && !S.autoFlight) { S.ci.p += (pT - S.ci.p) * k; S.ci.r += (rT - S.ci.r) * k; S.ci.y += (yT - S.ci.y) * k; }
 
         if (MODE === 'adv') {
           if (Math.random() < dt * .7) S.gust.set((Math.random() - .5) * 9, (Math.random() - .5) * 3, (Math.random() - .5) * 9);
@@ -7313,7 +7347,7 @@
         while (physAcc >= PHYS_DT && n < 24 && !S.crashed) {
           prevPos.copy(S.pos); prevQ.copy(S.q);
           if (S.auto) { autoland(PHYS_DT); physics(PHYS_DT, S.ci.p, S.ci.r, S.ci.y); }
-          else physics(PHYS_DT, S.ci.p, S.ci.r, S.ci.y);
+          else { autoFlyStep(PHYS_DT); physics(PHYS_DT, S.ci.p, S.ci.r, S.ci.y); }
           physAcc -= PHYS_DT; n++;
           gF += (A.G - gF) * Math.min(1, PHYS_DT * 6);   // filtrerad G (ingen falsk överbelastning p.g.a. brus)
         }
@@ -7447,7 +7481,8 @@
       const region = geo.getRegionName(S.pos.x / K, S.pos.z / K);
       const ab = currentId === 1 && S.throttle > .9;
       let warn = '';
-      const apTxt = S.auto ? `<div class="small" style="color:#4ade80"><b>🛬 AUTOLAND</b> · ${S.auto.rw.name} · ${S.auto.phase === 'approach' ? 'inflygning' : S.auto.phase === 'flare' ? 'flare' : 'utrullning'}</div>` : '';
+      const apTxt = (S.auto ? `<div class="small" style="color:#4ade80"><b>🛬 AUTOLAND</b> · ${S.auto.rw.name} · ${S.auto.phase === 'approach' ? 'inflygning' : S.auto.phase === 'flare' ? 'flare' : 'utrullning'}</div>` : '') +
+        (S.autoFlight ? `<div class="small" style="color:#60a5fa"><b>🛫 AUTOFLIGHT</b> · ${Math.round(Math.hypot(S.autoFlight.x - S.pos.x, S.autoFlight.z - S.pos.z) / 1000)} km kvar · rör spakarna för att avbryta</div>` : '');
       if (A.stall) warn = '⚠ STALL – SÄNK NOSEN & GE GAS';
       else if (!S.onGround && S.pos.y - Math.max(terrainH(S.pos.x, S.pos.z), 0) < 40 && A.vs < -6) warn = '⚠ TERRAIN – DRA UPP';
       else if (P.retractable && !S.gear && !S.onGround && S.pos.y - Math.max(terrainH(S.pos.x, S.pos.z), 0) < 90 && kmh < 320) warn = '⚠ FÄLL UT LANDNINGSSTÄLLET (G)';
@@ -7565,11 +7600,25 @@
       minimap = new MinimapHUD($('minimap'), geo, (x, z) => {
         if (free.on) toggleFree();
         if (S.crashed) { clearWreck(); clearCrashFx(); S.crashed = false; plane.visible = true; $('crashrep').style.display = 'none'; }
+        S.engine = true;
+        S.auto = null;
+        S.autoFlight = { x: x * K, z: z * K };
+        const fsState = window.FlightSystems && window.FlightSystems.state;
+        if (fsState && fsState.passengers.count > 0) fsState.passengers.usedAutoFlight = true;
+        msg(`🛫 AutoFlight mot ${geo.getRegionName(x, z)} · rör spakarna för att avbryta`, 2600);
+      }, (x, z) => {
+        const fsState = window.FlightSystems && window.FlightSystems.state;
+        if (fsState && fsState.passengers.count > 0) {
+          msg('❌ Teleport spärrad – du fraktar passagerare. Avbryt resan först.', 2600);
+          return;
+        }
+        if (free.on) toggleFree();
+        if (S.crashed) { clearWreck(); clearCrashFx(); S.crashed = false; plane.visible = true; $('crashrep').style.display = 'none'; }
         const curEul = new THREE.Euler().setFromQuaternion(S.q, 'YXZ');
         S.q.setFromEuler(new THREE.Euler(Math.max(0, curEul.x), curEul.y, 0, 'YXZ'));
         S.w.set(0, 0, 0);
         S.pos.set(x * K, Math.max(terrainH(x * K, z * K), 0) + 450, z * K);
-        S.onGround = false; S.auto = null; S.gear = false; S.throttle = Math.max(S.throttle, .7);
+        S.onGround = false; S.auto = null; S.autoFlight = null; S.gear = false; S.throttle = Math.max(S.throttle, .7);
         S.v.set(0, 0, -Math.max(S.speed, currentId === 2 ? 48 : 130)).applyQuaternion(S.q);
         prevPos.copy(S.pos); prevQ.copy(S.q); camQ.copy(S.q); physAcc = 0;
         msg(`✈ Förflyttad till ${geo.getRegionName(x, z)}`, 1800);
