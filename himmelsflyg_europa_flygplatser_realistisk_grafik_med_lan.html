@@ -7933,6 +7933,21 @@
         font: 13px system-ui, sans-serif; display: none;
       }
       .fs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+      #fs-hud { font-size: 12px; padding: 8px 10px; min-width: 220px; }
+      #fs-hud button, .fs-modal button { font-size: 11px; padding: 4px 8px; }
+      .fs-modal { width: min(380px, 90vw); padding: 12px; font: 12px system-ui, sans-serif; }
+      #fs-clean-btn {
+        position: fixed; top: 10px; right: 10px; z-index: 100002;
+        background: rgba(15, 23, 42, 0.85); color: #93c5fd; border: 1px solid rgba(148, 163, 184, 0.4);
+        border-radius: 8px; padding: 5px 9px; font: 600 12px system-ui, sans-serif; cursor: pointer;
+      }
+      #fs-clean-btn:hover { background: rgba(30, 41, 59, 0.95); }
+      body.fs-clean #selector, body.fs-clean #help, body.fs-clean #fs-hud-main,
+      body.fs-clean #fs-banner, body.fs-clean .fs-modal { display: none !important; }
+      body.fs-clean #fs-clean-btn { opacity: 0.45; }
+      #fs-abort { display: none; background: #dc2626 !important; }
+      #selector button { font-size: 11px; padding: 4px 8px; }
+      #help { font-size: 11px; }
       @media (max-width: 700px) {
         #fs-hud { bottom: 92px; left: 8px; min-width: 0; width: min(340px, calc(100vw - 16px)); max-height: 38vh; }
       }
@@ -7945,31 +7960,34 @@
     </style>
 
     <div id="fs-hud">
-      <div class="fs-row" style="margin-top:0">
-        <span class="fs-money" id="fs-money">$150</span>
-        <div>
-          <button id="fs-btn-cessna">Cessna (5 st)</button>
-          <button id="fs-btn-boeing">Boeing (400 st)</button>
-          <button id="fs-btn-gripen">Gripen (fighter)</button>
+      <div id="fs-hud-main">
+        <div class="fs-row" style="margin-top:0">
+          <span class="fs-money" id="fs-money">$150</span>
+          <div>
+            <button id="fs-btn-cessna">Cessna (5 st)</button>
+            <button id="fs-btn-boeing">Boeing (400 st)</button>
+            <button id="fs-btn-gripen">Gripen (fighter)</button>
+          </div>
         </div>
-      </div>
-      <div class="fs-row" style="margin-top:4px">
-        <span id="fs-loan-info" style="color:#fbbf24;font-size:12px">Lån: $0</span>
-        <button id="fs-open-loan" style="background:#7c3aed">Ta lån</button>
-      </div>
-      <div class="fs-row">
-        <strong id="fs-plane">Cessna 172</strong>
-        <span>Passagerare: <strong id="fs-pax">0 / 5</strong></span>
+        <div class="fs-row" style="margin-top:4px">
+          <span id="fs-loan-info" style="color:#fbbf24;font-size:12px">Lån: $0</span>
+          <button id="fs-open-loan" style="background:#7c3aed">Ta lån</button>
+        </div>
+        <div class="fs-row">
+          <strong id="fs-plane">Cessna 172</strong>
+          <span>Passagerare: <strong id="fs-pax">0 / 5</strong></span>
+          <button id="fs-abort">✖ Avbryt resa</button>
+        </div>
+        <div id="fs-status" style="margin-top:6px; color:#93c5fd; font-size:12px;"></div>
+        <div class="fs-row">
+          <button id="fs-open-garage" style="background:#15803d">Garage</button>
+          <button id="fs-open-fuel" style="background:#ca8a04">Tanka</button>
+          <button id="fs-open-pax">Passagerare</button>
+        </div>
       </div>
       <div style="margin-top:6px">
         Bränsle: <strong id="fs-fuel">212 / 212 L</strong> ($2/L)
         <div class="fs-bar"><div id="fs-fuel-bar" style="width:100%"></div></div>
-      </div>
-      <div id="fs-status" style="margin-top:6px; color:#93c5fd; font-size:12px;"></div>
-      <div class="fs-row">
-        <button id="fs-open-garage" style="background:#15803d">Garage</button>
-        <button id="fs-open-fuel" style="background:#ca8a04">Tanka</button>
-        <button id="fs-open-pax">Passagerare</button>
       </div>
     </div>
 
@@ -7978,11 +7996,20 @@
       <button id="fs-banner-btn">Öppna</button>
     </div>
 
+    <button id="fs-clean-btn">⛶ Dölj menyer (J)</button>
     <div id="fs-toast"></div>
     <div class="fs-modal" id="fs-modal"></div>
   `;
   document.body.appendChild(ui);
   document.getElementById('fs-open-loan').onclick = () => openModal('loan');
+
+  const cleanBtn = document.getElementById('fs-clean-btn');
+  function toggleCleanMode() {
+    document.body.classList.toggle('fs-clean');
+    cleanBtn.textContent = document.body.classList.contains('fs-clean') ? '👁 Visa menyer (J)' : '⛶ Dölj menyer (J)';
+  }
+  cleanBtn.onclick = toggleCleanMode;
+  addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat) toggleCleanMode(); });
 
   function toast(msg) {
     const el = document.getElementById('fs-toast');
