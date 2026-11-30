@@ -1078,6 +1078,25 @@
             });
           }
         }
+        // Plattor & taxivägar per flygplats (loka koordinater) – byggnader
+        // och träd får aldrig placeras på uppställningsplattan eller taxibanan.
+        this.airportLocalSurfaces = [];
+        for (const ap of EUROPE_DATA.airports) {
+          const rc = Math.cos(ap.rotation), rs = Math.sin(ap.rotation);
+          const apronW = ap.serviceOnly ? 190 : ap.size === 5 ? 118 : ap.size === 4 ? 95 : ap.size === 3 ? 70 : ap.size === 2 ? 48 : 32;
+          const apronD = ap.serviceOnly ? 190 : ap.size === 5 ? 96 : ap.size === 4 ? 88 : ap.size === 3 ? 76 : ap.size === 2 ? 60 : 44;
+          const rects = [{ x: 0, z: 0, hw: apronW / 2, hd: apronD / 2 }];
+          const spineZ = -apronD * 0.5 + 10;
+          for (const rw of ap.runways) {
+            const taxiW = ap.size >= 4 ? 6 : 4.5;
+            const taxiDist = Math.abs(rw.oz) > 4 ? Math.abs(rw.oz) : 14;
+            const connectorZ = rw.oz > 0 ? -taxiDist * 0.5 : taxiDist * 0.5;
+            const localX = rw.ox + connectorZ * Math.sin(rw.rot);
+            const localZ = rw.oz + connectorZ * Math.cos(rw.rot);
+            rects.push({ x: localX, z: (localZ + spineZ) / 2, hw: taxiW / 2, hd: Math.abs(localZ - spineZ) / 2 });
+          }
+          this.airportLocalSurfaces.push({ x: ap.x, z: ap.z, c: rc, s: rs, rects });
+        }
         for (const ap of EUROPE_DATA.airports) {
           // Plana ut hela flygplatsområdet, inklusive ändarna på alla banor
           // och anslutningarna runt dem – inte bara den lilla terminalplattan.
@@ -1313,7 +1332,7 @@
         return this.corridorLimit(x, z, h);
       }
 
-      // Inom inflygningsskydd (inga byggnader/träd här)
+      // Inom inflygningsskydd eller på flygplatsens ytor (inga byggnader/träd här)
       inRunwayProtection(x, z, pad = 0) {
         const L = this.APP_LEN * 0.6;
         for (const r of this.runwayStrips) {
@@ -1322,6 +1341,13 @@
           const w = Math.abs(-px * r.dz + pz * r.dx);
           if (t <= r.hl + 6 && w < r.hw + 8 + pad) return true;
           if (t > r.hl && t - r.hl < L && w < r.hw + 14 + (t - r.hl) * 0.06 + pad) return true;
+        }
+        for (const a of this.airportLocalSurfaces) {
+          const dx = x - a.x, dz = z - a.z;
+          const lx = dx * a.c + dz * a.s, lz = -dx * a.s + dz * a.c;
+          for (const r of a.rects) {
+            if (Math.abs(lx - r.x) < r.hw + pad && Math.abs(lz - r.z) < r.hd + pad) return true;
+          }
         }
         return false;
       }
@@ -3875,6 +3901,11 @@
     const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
     function toppleBuilding(b, dirX, dirZ) {
       if (!b.alive) return; b.alive = false;
+      if (b.static) {
+        sfx.boom();
+        for (let i = 0; i < 14; i++) puff(new THREE.Vector3(b.x + (Math.random() - .5) * b.hw * 2, b.base + Math.random() * b.h, b.z + (Math.random() - .5) * b.hd * 2), 0xa8a29e, 6 + Math.random() * 6, 4, new THREE.Vector3((Math.random() - .5) * 12, 3 + Math.random() * 5, (Math.random() - .5) * 12), 3);
+        return;
+      }
       const cr = window.cityRefs;
       cr.cityMeshes[b.cls].setMatrixAt(b.idx, ZERO_M); cr.cityMeshes[b.cls].instanceMatrix.needsUpdate = true;
       if (b.roof) { const rm = cr.roofMeshes[b.roof[0]]; rm.setMatrixAt(b.roof[1], ZERO_M); rm.instanceMatrix.needsUpdate = true; }
@@ -4200,6 +4231,57 @@
             );
           }
         }
+      }
+    }
+
+    // =====================================================================
+    // BYGGNADSKOLLISION: flygplatsstrukturer & landmärken (går ej att flyga igenom)
+    // =====================================================================
+    function registerWorldColliders() {
+      const towerRow = (lx, lz, h) => [lx, lz, 6.4, 6.4, h + 3.2];
+      const radarRow = (lx, lz, h) => [lx, lz, 4.5, 4.5, h + 1.5];
+      const TABLE = {
+        5: [
+          [0, -2, 61, 16, 8.2], [0, 2, 46, 8, 5.3],
+          [-44, 1, 18, 16, 8.5], [44, 1, 18, 16, 8.5], [41, 0, 16, 10, 5.2],
+          towerRow(-28, 6, 2), radarRow(36, -4, 12), radarRow(-46, 4, 11)
+        ],
+        4: [
+          [-16, 0, 33, 33, 6.5], [20, 2, 40, 13, 7], [38, -15, 15, 14, 7.2],
+          towerRow(0, -2, 15), radarRow(-36, 16, 10)
+        ],
+        3: [
+          [6, -6, 34, 12, 6.3], [-18, -10, 13, 12, 6.2], [-18, 5, 11, 11, 5.5],
+          towerRow(14, 8, 13)
+        ],
+        2: [
+          [-4, -6, 18, 7.8, 4.6], towerRow(-15, -6, 8.5)
+        ],
+        1: [
+          [-3, -4.5, 9.2, 8.2, 4.4]
+        ]
+      };
+      const push = (mx, mz, baseY, w, d, h, rot) => {
+        BUILDINGS.push({
+          x: mx * K, z: mz * K, hw: w * K / 2, hd: d * K / 2, h: h * K,
+          base: baseY * K, rot, cls: 0, idx: -1, alive: true,
+          rad: Math.hypot(w, d) * K / 2, col: 0xcbd5e1, roof: null, static: true
+        });
+      };
+      for (const ap of EUROPE_DATA.airports) {
+        const rows = ap.serviceOnly ? [[-145, 145, 44, 32, 16]] : (TABLE[ap.size] || TABLE[1]);
+        const c = Math.cos(ap.rotation), s = Math.sin(ap.rotation);
+        for (const [lx, lz, w, d, h] of rows) {
+          push(ap.x + lx * c + lz * s, ap.z - lx * s + lz * c, ap.elevation + 0.08, w, d, h, ap.rotation);
+        }
+      }
+      const LM = {
+        eiffel: [10, 10, 34], 'london-icons': [16, 8, 13], 'berlin-icons': [14, 10, 12],
+        colosseum: [20, 20, 6], oresund: [10, 10, 22], sagrada: [10, 10, 18]
+      };
+      for (const lm of EUROPE_DATA.landmarks) {
+        const [w, d, h] = LM[lm.id] || [12, 12, 14];
+        push(lm.x, lm.z, Math.max(1.5, geo.getHeight(lm.x, lm.z)) - 0.5, w, d, h, 0);
       }
     }
 
@@ -7609,6 +7691,7 @@
       highways = new HighwaySystem(world, geo); highways.build();
       await prog(85, 'Bygger 24 storstäder, landmärken, skogar & moln…');
       cities = new CitiesAndLandmarks(world, geo); cities.buildAll(); buildClouds();
+      registerWorldColliders();
       minimap = new MinimapHUD($('minimap'), geo, (x, z) => {
         if (free.on) toggleFree();
         if (S.crashed) { clearWreck(); clearCrashFx(); S.crashed = false; plane.visible = true; $('crashrep').style.display = 'none'; }
