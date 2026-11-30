@@ -7822,6 +7822,49 @@
     insideAirport: null
   };
 
+  // =========================================================
+  // 2.1 SPARANDE MELLAN OMGÅNGAR (localStorage)
+  // =========================================================
+  const SAVE_KEY = 'hf-save-v1';
+  let hadSave = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (saved) {
+      hadSave = true;
+      if (Number.isFinite(saved.money)) state.money = saved.money;
+      if (Number.isFinite(saved.loan)) state.loan = saved.loan;
+      state.loanRepaymentArmed = !!saved.loanRepaymentArmed;
+      if (AIRCRAFT_DATA[saved.planeType]) state.planeType = saved.planeType;
+      for (const t of Object.keys(state.fuel)) {
+        if (saved.fuel && Number.isFinite(saved.fuel[t])) state.fuel[t] = saved.fuel[t];
+      }
+      if (saved.ownedPaints) state.ownedPaints = { ...state.ownedPaints, ...saved.ownedPaints };
+      if (saved.paint) state.paint = { ...state.paint, ...saved.paint };
+      if (saved.upgrades) {
+        for (const t of Object.keys(state.upgrades)) {
+          if (saved.upgrades[t]) Object.assign(state.upgrades[t], saved.upgrades[t]);
+        }
+      }
+    }
+  } catch (e) {}
+
+  function saveState() {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        money: state.money,
+        loan: state.loan,
+        loanRepaymentArmed: state.loanRepaymentArmed,
+        planeType: state.planeType,
+        fuel: state.fuel,
+        ownedPaints: state.ownedPaints,
+        paint: state.paint,
+        upgrades: state.upgrades
+      }));
+    } catch (e) {}
+  }
+  window.addEventListener('beforeunload', saveState);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveState(); });
+
   // Valfria funktioner som ditt eget spel kan lyssna på om du vill ändra färg/motorer på din egen modell
   const hooks = {
     onPaint: null,       // (hexColor, planeType) => {}
@@ -8299,14 +8342,20 @@
 
   // Bakgrundsloop om du inte anropar FlightSystems.update(dt, telemetry) manuellt
   let last = performance.now();
+  let lastSave = 0;
   function autoTick(now) {
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     syncPlaneFromGame();
     update(dt);
+    if (now - lastSave > 3000) {
+      lastSave = now;
+      saveState();
+    }
     requestAnimationFrame(autoTick);
   }
   requestAnimationFrame(autoTick);
+  if (hadSave) setTimeout(() => toast('Profil laddad – pengar, bensin och uppgraderingar sparade!'), 800);
 
   window.FlightSystems = {
     state,
