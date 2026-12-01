@@ -6965,6 +6965,11 @@
       reset();
     }
 
+    function confirmReset(text) {
+      if (!S || S.crashed) return true;
+      return confirm(text);
+    }
+
     function bestRunwayFor(id) {
       const minL = id === 2 ? 0 : id === 1 ? 900 : 1300;
       const ok = runways.filter(r => r.L >= minL);
@@ -7830,10 +7835,10 @@
       if (e.code === 'KeyX') setMode(MODE === 'adv' ? 'easy' : 'adv');
       if (e.code === 'KeyL') toggleFree();
       if (e.code === 'KeyU') fireMissile();
-      if (e.code === 'KeyP') { spawnIdx++; reset(); }
+      if (e.code === 'KeyP') { if (confirmReset('Byta flygplats? Din nuvarande flygning \u00e5terst\u00e4lls.')) { spawnIdx++; reset(); } }
       if (e.code === 'KeyN') toggleAuto();
       if (e.code === 'KeyK') setStyle(planeStyles[currentId] === 'hangar' ? 'std' : 'hangar');
-      if (e.code === 'KeyR') reset();
+      if (e.code === 'KeyR') { if (confirmReset('Starta om flygningen? Du b\u00f6rjar om p\u00e5 banan.')) reset(); }
       if (e.code === 'KeyH') $('help').classList.toggle('hide');
     });
     addEventListener('keyup', e => { keys[e.code] = false; });
