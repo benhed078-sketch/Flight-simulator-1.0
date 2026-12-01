@@ -8745,7 +8745,7 @@
         yaw, pos: mesh.position.clone(), spawnY: sy, docked: false,
         fwd: new THREE.Vector3(0, 0, -1).applyEuler(_rvEul.set(0, yaw, 0, 'YXZ'))
       };
-      msg('🛢 Tankerjetten lyfter från ' + best.name + ' – sakta in till ~540 km/h och flyg bakom den!', 4200);
+      msg('🛢 Tankerjetten lyfter snabbt från ' + best.name + ' och spårar dig – sakta in till ~540 km/h när den närmar sig!', 4200);
       return 'ok';
     }
 
@@ -9486,14 +9486,26 @@
           const r = airRefuel;
           r.t += dt;
           if (r.phase === 'takeoff') {
-            r.speed = Math.min(r.cruise, r.speed + 9 * dt);
+            r.speed = Math.min(r.cruise, r.speed + 32 * dt);
             r.pos.addScaledVector(r.fwd, r.speed * dt);
-            r.pos.y = r.spawnY + Math.min(140, Math.max(0, r.t - 5) * 7);
-            if (r.t > 22) r.phase = 'cruise';
+            r.pos.y = r.spawnY + Math.min(150, Math.max(0, r.t - 2) * 22);
+            if (r.t > 8) r.phase = 'cruise';
           } else {
+            const dx = S.pos.x - r.pos.x, dz = S.pos.z - r.pos.z;
+            const dh = Math.sqrt(dx * dx + dz * dz);
+            if (dh > 500) {
+              const want = Math.atan2(-dx, -dz);
+              let diff = want - r.yaw;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              r.yaw += Math.max(-.5 * dt, Math.min(.5 * dt, diff));
+              r.fwd.set(0, 0, -1).applyEuler(_rvEul.set(0, r.yaw, 0, 'YXZ'));
+              const dy = S.pos.y - r.pos.y;
+              r.pos.y += Math.max(-14 * dt, Math.min(14 * dt, dy));
+            }
             r.pos.addScaledVector(r.fwd, r.cruise * dt);
           }
-          const climbing = r.phase === 'takeoff' && r.t > 5;
+          const climbing = r.phase === 'takeoff' && r.t > 2;
           r.mesh.position.copy(r.pos);
           r.mesh.quaternion.setFromEuler(_rvEul.set(climbing ? -.05 : 0, r.yaw, 0, 'YXZ'));
           _rvA.set(0, -5, 25).applyQuaternion(r.mesh.quaternion).add(r.mesh.position);
@@ -9522,8 +9534,8 @@
               if (got <= 0 && want > 0) airRefuelEnd('⚠️ Lufttankning stoppad – tanken är full eller pengarna slut.');
               else if (r.delivered >= r.liters - .01) airRefuelEnd('✅ Lufttankning klar: ' + Math.round(r.delivered).toLocaleString() + ' L');
             }
-          } else if (r.phase === 'cruise' && r.t > 90) airRefuelEnd('❌ Du nådde aldrig tankerjetten – lufttankning avbruten.');
-          if (airRefuel && r.t > 240) airRefuelEnd('❌ Lufttankning avbröts (tidsgräns).');
+          } else if (r.phase === 'cruise' && r.t > 180) airRefuelEnd('❌ Du mötte aldrig upp med tankern inom 3 min – uppdraget avbrutet.');
+          if (airRefuel && r.t > 300) airRefuelEnd('❌ Lufttankning avbröts (tidsgräns).');
         }
         if (P.gearGroup) {
           P.gearGroup.visible = S.gearAnim > 0.04;
