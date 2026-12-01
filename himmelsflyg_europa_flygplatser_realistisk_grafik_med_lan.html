@@ -536,19 +536,25 @@
         {
           id: 'paris-cdg',
           icao: 'LFPG',
-          name: 'Paris Charles de Gaulle Hub',
-          shortName: 'Paris CDG (Storlek 4)',
-          size: 4,
-          x: -1720,
-          z: 270,
-          elevation: 5.5,
-          rotation: -0.12,
-          flattenRadius: 100,
-          blendRadius: 155,
+          name: 'Paris Charles de Gaulle Mega Hub',
+          shortName: 'Paris CDG Mega (Storlek 5)',
+          size: 5,
+          x: -1620,
+          z: 480,
+          elevation: 4.0,
+          rotation: 0.14,
+          flattenRadius: 195,
+          blendRadius: 255,
+          gateSpread: 54,
+          gateScale: 0.72,
           runways: [
-            { id: '08L/26R', ox: 0, oz: -18, length: 108, width: 7.5, rot: 0 },
-            { id: '08R/26L', ox: 6, oz: 20, length: 104, width: 7.5, rot: 0 }
-          ]
+            { id: '09L/27R', ox: -10.1, oz: -63.4, length: 87.8, width: 6.2, rot: 0 },
+            { id: '09R/27L', ox: -2.9, oz: -46.1, length: 95.0, width: 6.5, rot: 0 },
+            { id: '08L/26R', ox: 5.8, oz: 49.0, length: 95.0, width: 6.5, rot: 0 },
+            { id: '08R/26L', ox: 13.0, oz: 66.2, length: 85.0, width: 6.2, rot: 0 }
+          ],
+          hasRealFuelStation: true,
+          serviceLocal: { fuel: { x: -46.1, z: -24.5 }, garage: { x: 47.5, z: -24.5 } }
         },
         {
           id: 'stockholm-arlanda',
@@ -1123,7 +1129,28 @@
               { x: 18.7, z: -34.0, hw: 2.4, hd: 4.5 }
             );
           }
-          for (const rw of ((ap.icao === 'ESSA' || ap.icao === 'EHAM') ? [] : ap.runways)) {
+          if (ap.icao === 'LFPG') {
+            rects.push(
+              { x: 3.6, z: -54.7, hw: 62.6, hd: 3.8 },
+              { x: 3.6, z: -36.7, hw: 62.6, hd: 3.9 },
+              { x: 3.6, z: 38.9, hw: 62.6, hd: 3.9 },
+              { x: 3.6, z: 57.6, hw: 62.6, hd: 3.8 },
+              { x: -38.9, z: -28.45, hw: 3.7, hd: 8.25 },
+              { x: -17.3, z: -28.45, hw: 3.7, hd: 8.25 },
+              { x: 13.0, z: -28.45, hw: 3.7, hd: 8.25 },
+              { x: 40.3, z: -28.45, hw: 3.7, hd: 8.25 },
+              { x: -33.1, z: 26.65, hw: 3.7, hd: 12.25 },
+              { x: 2.9, z: 28.1, hw: 3.7, hd: 10.8 },
+              { x: 31.7, z: 28.1, hw: 3.7, hd: 10.8 },
+              { x: 54.7, z: 26.65, hw: 3.7, hd: 12.25 },
+              { x: -59.0, z: 1.4, hw: 3.8, hd: 56.2 },
+              { x: 66.2, z: 1.4, hw: 3.8, hd: 56.2 },
+              { x: -21.75, z: -20.2, hw: 11.35, hd: 3.7 },
+              { x: 25.4, z: -20.2, hw: 29.3, hd: 3.7 },
+              { x: 10.8, z: 17.3, hw: 43.9, hd: 3.7 }
+            );
+          }
+          for (const rw of ((ap.icao === 'ESSA' || ap.icao === 'EHAM' || ap.icao === 'LFPG') ? [] : ap.runways)) {
             const taxiW = ap.size >= 4 ? 6 : 4.5;
             const taxiDist = Math.abs(rw.oz) > 4 ? Math.abs(rw.oz) : 14;
             const connectorZ = rw.oz > 0 ? -taxiDist * 0.5 : taxiDist * 0.5;
@@ -3299,6 +3326,1278 @@
     // =========================================================================
     // SLUT: ARLANDA 3D-MODELL (ESSA)
 
+    // PARIS CHARLES DE GAULLE MEGA HUB (LFPG) - portad 3D-modell, skalad med LFPG_MODEL_SCALE
+    // =========================================================================
+    // START: PARIS CHARLES DE GAULLE AIRPORT 3D-MODELL (LFPG)
+    // =========================================================================
+
+    const LFPG_MODEL_SCALE = 0.72;
+    const LFPG_TAXI_SEGS = [];
+
+    const PARIS_LFPG_MODEL_CONFIG = {
+      id: 'paris-cdg-mega',
+      icao: 'LFPG',
+      name: 'Paris Charles de Gaulle Mega Hub',
+      shortName: 'Paris CDG Mega (Storlek 5)',
+      size: 5,
+      x: -1620,
+      z: 480,
+      elevation: 4.0,
+      rotation: 0.14,
+      flattenRadius: 195,
+      blendRadius: 255,
+      gateSpread: 54,
+      gateScale: LFPG_MODEL_SCALE,
+      // CDG:s karakteristiska 4 parallella öst–västliga banor (inga banor korsar varandra)
+      runways: [
+        // Norra yttre banan (09L/27R)
+        { id: '09L/27R', ox: -14, oz: -88, length: 122, width: 8.6, rot: 0.0 },
+        // Norra inre banan (09R/27L)
+        { id: '09R/27L', ox: -4,  oz: -64, length: 132, width: 9.0, rot: 0.0 },
+        // Södra inre banan (08L/26R)
+        { id: '08L/26R', ox: 8,   oz: 68,  length: 132, width: 9.0, rot: 0.0 },
+        // Södra yttre banan (08R/26L)
+        { id: '08R/26L', ox: 18,  oz: 92,  length: 118, width: 8.6, rot: 0.0 }
+      ],
+      hasRealFuelStation: true,
+      serviceLocal: { fuel: { x: -64, z: -34 }, garage: { x: 66, z: -34 } }
+    };
+
+    const PARIS_LFPG_COLLIDERS = [
+      [-46, -6, 26, 26, 10.5],     // Terminal 1 runda huvudbyggnad ("Camembert")
+      [-46, -26, 8.5, 8.5, 6.2],   // T1 Satellit 1
+      [-64, -14, 8.5, 8.5, 6.2],   // T1 Satellit 2
+      [-64, 6, 8.5, 8.5, 6.2],     // T1 Satellit 3
+      [-46, 16, 8.5, 8.5, 6.2],    // T1 Satellit 4
+      [-28, 6, 8.5, 8.5, 6.2],     // T1 Satellit 5
+      [18, -14, 52, 11, 8.8],      // Terminal 2A & 2C (norra välvda halvan)
+      [18, 14, 52, 11, 8.8],       // Terminal 2B & 2D (södra välvda halvan)
+      [18, 0, 14, 18, 9.5],        // Gare Aéroport CDG 2 TGV-central & glashall
+      [54, -12, 18, 12, 8.8],      // Terminal 2E (Air France widebody-hall)
+      [54, 12, 18, 12, 8.8],       // Terminal 2F (glaskupol-piren)
+      [76, 0, 14, 28, 8.2],        // Terminal 2E Satellit S3 / Galerie Parisienne
+      [-10, -24, 9.0, 9.0, 23.0],  // CDG Flygledartorn (92 m)
+      [-64, -34, 24, 16, 5.6],     // Tankstation
+      [66, -34, 26, 20, 11.2]      // Air France Industries Hangar & Garage
+    ];
+
+    function createCdgFallbackEnvMap(mode = 'golden') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, 264);
+      if (mode === 'night') {
+        skyGrad.addColorStop(0, '#040814');
+        skyGrad.addColorStop(0.6, '#0d1b36');
+        skyGrad.addColorStop(1, '#1e3a8a');
+      } else {
+        skyGrad.addColorStop(0, '#1e40af');
+        skyGrad.addColorStop(0.55, '#60a5fa');
+        skyGrad.addColorStop(0.86, '#fde68a');
+        skyGrad.addColorStop(1, '#e0f2fe');
+      }
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, 1024, 264);
+
+      ctx.fillStyle = mode === 'night' ? '#09151e' : '#3b5e34';
+      ctx.fillRect(0, 256, 1024, 14);
+
+      const groundGrad = ctx.createLinearGradient(0, 268, 0, 512);
+      groundGrad.addColorStop(0, mode === 'night' ? '#0f172a' : '#4b5563');
+      groundGrad.addColorStop(1, mode === 'night' ? '#050911' : '#262b33');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, 268, 1024, 244);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.encoding = THREE.sRGBEncoding;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createCdgWindowTextures(cols = 20, rows = 6, seed = 7) {
+      const w = 512, h = 256;
+      const nCanvas = document.createElement('canvas');
+      nCanvas.width = w; nCanvas.height = h;
+      const nCtx = nCanvas.getContext('2d');
+
+      const rCanvas = document.createElement('canvas');
+      rCanvas.width = w; rCanvas.height = h;
+      const rCtx = rCanvas.getContext('2d');
+
+      const eCanvas = document.createElement('canvas');
+      eCanvas.width = w; eCanvas.height = h;
+      const eCtx = eCanvas.getContext('2d');
+
+      nCtx.fillStyle = 'rgb(128, 128, 255)';
+      nCtx.fillRect(0, 0, w, h);
+      rCtx.fillStyle = 'rgb(185, 185, 185)';
+      rCtx.fillRect(0, 0, w, h);
+      eCtx.fillStyle = 'rgb(0, 0, 0)';
+      eCtx.fillRect(0, 0, w, h);
+
+      const cellW = w / cols;
+      const cellH = h / rows;
+      const padX = Math.max(1.5, cellW * 0.08);
+      const padY = Math.max(1.5, cellH * 0.10);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const hash = Math.sin((r * 37 + c * 79 + seed * 23) * 12.9898) * 43758.5453;
+          const frac = hash - Math.floor(hash);
+          const frac2 = (hash * 5.9) - Math.floor(hash * 5.9);
+
+          const nx = Math.round(128 + (frac - 0.5) * 20);
+          const ny = Math.round(128 + (frac2 - 0.5) * 18);
+          nCtx.fillStyle = `rgb(${nx}, ${ny}, 253)`;
+          nCtx.fillRect(c * cellW + padX, r * cellH + padY, cellW - padX * 2, cellH - padY * 2);
+
+          const rough = Math.round(6 + frac * 12);
+          rCtx.fillStyle = `rgb(${rough}, ${rough}, ${rough})`;
+          rCtx.fillRect(c * cellW + padX, r * cellH + padY, cellW - padX * 2, cellH - padY * 2);
+
+          if (frac > 0.48) {
+            const warm = Math.round(100 + frac2 * 140);
+            eCtx.fillStyle = `rgb(${warm}, ${Math.round(warm * 0.82)}, ${Math.round(warm * 0.46)})`;
+            eCtx.fillRect(c * cellW + padX + 1, r * cellH + padY + 1, cellW - padX * 2 - 2, cellH - padY * 2 - 2);
+          }
+        }
+      }
+
+      const setup = (c) => {
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 4;
+        return tex;
+      };
+
+      return {
+        normalMap: setup(nCanvas),
+        roughnessMap: setup(rCanvas),
+        emissiveMap: setup(eCanvas)
+      };
+    }
+
+    function createCdgRunwayTexture(desA = '09R', desB = '27L') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 2048;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#30353e';
+      ctx.fillRect(0, 0, 512, 2048);
+
+      const shade = ctx.createLinearGradient(0, 0, 512, 0);
+      shade.addColorStop(0, 'rgba(12, 15, 22, 0.28)');
+      shade.addColorStop(0.5, 'rgba(255, 255, 255, 0.03)');
+      shade.addColorStop(1, 'rgba(12, 15, 22, 0.28)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, 512, 2048);
+
+      const drawSkids = (yCenter) => {
+        const grad = ctx.createLinearGradient(0, yCenter - 150, 0, yCenter + 150);
+        grad.addColorStop(0, 'rgba(8, 10, 14, 0)');
+        grad.addColorStop(0.5, 'rgba(8, 10, 14, 0.54)');
+        grad.addColorStop(1, 'rgba(8, 10, 14, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(150, yCenter - 150, 76, 300);
+        ctx.fillRect(286, yCenter - 150, 76, 300);
+      };
+      drawSkids(330);
+      drawSkids(1718);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(22, 18, 11, 2012);
+      ctx.fillRect(479, 18, 11, 2012);
+
+      const drawThreshold = (yStart) => {
+        const count = 10, stripeW = 22, gap = 18;
+        const startX = (512 - (count * stripeW + (count - 1) * gap)) * 0.5;
+        for (let i = 0; i < count; i++) {
+          ctx.fillRect(startX + i * (stripeW + gap), yStart, stripeW, 110);
+        }
+      };
+      drawThreshold(44);
+      drawThreshold(2048 - 44 - 110);
+
+      ctx.save();
+      ctx.font = 'bold 60px Inter, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(desA, 256, 232);
+      ctx.translate(256, 2048 - 232);
+      ctx.rotate(Math.PI);
+      ctx.fillText(desB, 0, 0);
+      ctx.restore();
+
+      ctx.fillRect(130, 340, 42, 130);
+      ctx.fillRect(340, 340, 42, 130);
+      ctx.fillRect(130, 2048 - 340 - 130, 42, 130);
+      ctx.fillRect(340, 2048 - 340 - 130, 42, 130);
+
+      for (let row = 0; row < 3; row++) {
+        const yTop = 530 + row * 125;
+        const yBot = 2048 - yTop - 65;
+        for (let b = 0; b < 3; b++) {
+          ctx.fillRect(148 + b * 17, yTop, 10, 65);
+          ctx.fillRect(354 - b * 17, yTop, 10, 65);
+          ctx.fillRect(148 + b * 17, yBot, 10, 65);
+          ctx.fillRect(354 - b * 17, yBot, 10, 65);
+        }
+      }
+
+      for (let y = 310; y < 2048 - 310; y += 95) {
+        ctx.fillRect(250, y, 12, 52);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createCdgSignTexture(bg, fg, title, sub = '', transparentBg = false) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      if (!transparentBg) {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 512, 128);
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, 504, 120);
+      }
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = sub ? 'bold 38px system-ui, sans-serif' : 'bold 46px system-ui, sans-serif';
+      ctx.fillText(title, 256, sub ? 48 : 66);
+      if (sub) {
+        ctx.font = '600 23px ui-monospace, monospace';
+        ctx.fillStyle = '#bfdbfe';
+        ctx.fillText(sub, 256, 94);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * Skalenligt trafikflygplan i Air France (vit med marinblå/röd fena)
+     * eller Transavia France (grön/vit) färgsättning.
+     */
+    function buildCdgAirliner(livery = 'airfrance', envMap = null, isWidebody = false) {
+      const plane = new THREE.Group();
+      const isAF = livery === 'airfrance';
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        roughness: 0.24,
+        metalness: 0.28
+      });
+      const bellyMat = new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.28,
+        metalness: 0.30
+      });
+      const tailMat = new THREE.MeshStandardMaterial({
+        color: isAF ? 0x0b2254 : 0x00a859,
+        roughness: 0.30
+      });
+      const accentMat = new THREE.MeshStandardMaterial({
+        color: isAF ? 0xe11d48 : 0x00a859,
+        roughness: 0.30
+      });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0f172a, roughness: 0.05, metalness: 0.2, clearcoat: 1.0, envMap, envMapIntensity: 2.2
+      });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.36, metalness: 0.42 });
+
+      const scale = isWidebody ? 1.35 : 1.0;
+
+      const fuseTop = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 2.32, 16, 1, false, -Math.PI * 0.5, Math.PI), bodyMat);
+      fuseTop.rotation.z = Math.PI * 0.5;
+      fuseTop.rotation.y = Math.PI * 0.5;
+      fuseTop.position.y = 0.36;
+
+      const fuseBot = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 2.32, 16, 1, false, Math.PI * 0.5, Math.PI), bellyMat);
+      fuseBot.rotation.z = Math.PI * 0.5;
+      fuseBot.rotation.y = Math.PI * 0.5;
+      fuseBot.position.y = 0.36;
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), bodyMat);
+      nose.scale.set(1, 0.92, 1.48);
+      nose.position.set(0, 0.35, -1.14);
+
+      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.18), glassMat);
+      cockpit.position.set(0, 0.42, -1.06);
+
+      const tailCone = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.70, 16), bodyMat);
+      tailCone.rotation.x = Math.PI * 0.5;
+      tailCone.position.set(0, 0.39, 1.48);
+
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.036, 0.44), wingMat);
+      wingL.position.set(-0.69, 0.31, 0.08);
+      wingL.rotation.y = 0.25;
+      const wingR = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.036, 0.44), wingMat);
+      wingR.position.set(0.69, 0.31, 0.08);
+      wingR.rotation.y = -0.25;
+
+      const wingletL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.14), tailMat);
+      wingletL.position.set(-1.36, 0.41, 0.24);
+      wingletL.rotation.z = 0.22;
+      const wingletR = wingletL.clone();
+      wingletR.position.set(1.36, 0.41, 0.24);
+      wingletR.rotation.z = -0.22;
+
+      for (const sx of [-0.54, 0.54]) {
+        const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.098, 0.42, 12), tailMat);
+        eng.rotation.x = Math.PI * 0.5;
+        eng.position.set(sx, 0.21, -0.14);
+        plane.add(eng);
+      }
+
+      // Stjärtfena med Air France röd/blå signaturrand
+      const vStab = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.70, 0.44), tailMat);
+      vStab.position.set(0, 0.72, 1.40);
+      vStab.rotation.x = -0.28;
+      const vStripe = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.68, 0.09), accentMat);
+      vStripe.position.set(0, 0.72, 1.54);
+      vStripe.rotation.x = -0.28;
+
+      const hStab = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.025, 0.22), wingMat);
+      hStab.position.set(0, 0.42, 1.52);
+
+      const gearMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+      for (const [gx, gz] of [[0, -0.94], [-0.28, 0.15], [0.28, 0.15]]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.20, 6), gearMat);
+        strut.position.set(gx, 0.10, gz);
+        plane.add(strut);
+      }
+
+      plane.add(fuseTop, fuseBot, nose, cockpit, tailCone, wingL, wingR, wingletL, wingletR, vStab, vStripe, hStab);
+      plane.scale.setScalar(scale);
+      return plane;
+    }
+
+    function buildParisCdgAirport(group, ap = PARIS_LFPG_MODEL_CONFIG, ctx = {}) {
+      const nightLights = ctx.nightLights || [];
+      const windsocks = ctx.windsocks || [];
+      const radarDishes = ctx.radarDishes || [];
+      const beacons = ctx.beacons || [];
+      const glassMaterials = ctx.glassMaterials || [];
+
+      if (!ctx.envMap && !buildParisCdgAirport._cachedEnvMap) {
+        buildParisCdgAirport._cachedEnvMap = createCdgFallbackEnvMap('golden');
+      }
+      const envMap = ctx.envMap || buildParisCdgAirport._cachedEnvMap;
+
+      const gateSpread = ap.gateSpread || 54;
+
+      const terminalPaneTex = createCdgWindowTextures(22, 6, 3);
+      const t1PaneTex = createCdgWindowTextures(24, 5, 11);
+      const towerPaneTex = createCdgWindowTextures(16, 2, 17);
+
+      const terminalGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8,
+        emissive: 0xfef3c7,
+        emissiveMap: terminalPaneTex.emissiveMap,
+        emissiveIntensity: 0.22,
+        normalMap: terminalPaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: terminalPaneTex.roughnessMap,
+        roughness: 0.06,
+        metalness: 0.18,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.72,
+        envMap,
+        envMapIntensity: 2.6
+      });
+
+      const t1GlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7,
+        emissive: 0xfde68a,
+        emissiveMap: t1PaneTex.emissiveMap,
+        emissiveIntensity: 0.24,
+        normalMap: t1PaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.5, 0.5),
+        roughnessMap: t1PaneTex.roughnessMap,
+        roughness: 0.05,
+        metalness: 0.22,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.74,
+        envMap,
+        envMapIntensity: 2.7
+      });
+
+      const towerGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.18,
+        normalMap: towerPaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughness: 0.04,
+        metalness: 0.18,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
+        transparent: true,
+        opacity: 0.64,
+        envMap,
+        envMapIntensity: 3.0
+      });
+
+      const tubeGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x93c5fd,
+        emissive: 0xfef3c7,
+        emissiveIntensity: 0.28,
+        roughness: 0.05,
+        metalness: 0.15,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.66,
+        envMap,
+        envMapIntensity: 2.8
+      });
+
+      glassMaterials.push(terminalGlassMat, t1GlassMat, towerGlassMat, tubeGlassMat);
+      nightLights.push(terminalGlassMat, t1GlassMat, towerGlassMat, tubeGlassMat);
+
+      const pavementMat = new THREE.MeshStandardMaterial({
+        color: 0x454b55,
+        roughness: 0.86,
+        metalness: 0.05,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x262a32, roughness: 0.90 });
+      const concreteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.54 });
+      const brutalistConcreteMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.62 });
+      const darkFacadeMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.50, metalness: 0.30 });
+      const airFranceBlueMat = new THREE.MeshStandardMaterial({ color: 0x0b2254, roughness: 0.36, metalness: 0.25 });
+      const airFranceRedMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.42 });
+      const interiorWarmMat = new THREE.MeshStandardMaterial({
+        color: 0x334155, emissive: 0xfde68a, emissiveIntensity: 0.25, roughness: 0.7
+      });
+      nightLights.push(interiorWarmMat);
+
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.45 });
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.55 });
+      const hangarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.48, metalness: 0.30 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.55 });
+      const solarPanelMat = new THREE.MeshPhysicalMaterial({
+        color: 0x172554, roughness: 0.12, metalness: 0.82, clearcoat: 1.0, envMap, envMapIntensity: 2.0
+      });
+      glassMaterials.push(solarPanelMat);
+
+      const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, toneMapped: false });
+      const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, toneMapped: false });
+      const redMarkMat = new THREE.MeshBasicMaterial({ color: 0xef4444, toneMapped: false });
+
+      // -----------------------------------------------------------------------
+      // 1. TERMINAL 1-PLATTA, TERMINAL 2-PLATTA & SAMMANBINDANDE CENTRALPLATTA
+      // -----------------------------------------------------------------------
+      const t1Apron = new THREE.Mesh(new THREE.CylinderGeometry(36, 36, 0.23, 36), pavementMat);
+      t1Apron.position.set(-46, 0.215, -4);
+      group.add(t1Apron);
+
+      // Bred bryggplatta som fysiskt binder samman Terminal 1-plattan och Terminal 2-plattan
+      const centralLinkApron = new THREE.Mesh(new THREE.BoxGeometry(34, 0.23, 44), pavementMat);
+      centralLinkApron.position.set(-16, 0.215, -2);
+      group.add(centralLinkApron);
+
+      const t2Apron = new THREE.Mesh(new THREE.BoxGeometry(96, 0.23, 76), pavementMat);
+      t2Apron.position.set(34, 0.215, 0);
+      group.add(t2Apron);
+
+      const northServiceApron = new THREE.Mesh(new THREE.BoxGeometry(156, 0.23, 24), pavementMat);
+      northServiceApron.position.set(0, 0.215, -36);
+      group.add(northServiceApron);
+
+      // -----------------------------------------------------------------------
+      // 2. FYRA PARALLELLA START- OCH LANDNINGSBANOR (09L/27R, 09R/27L, 08L/26R, 08R/26L)
+      // -----------------------------------------------------------------------
+      const edgeBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      const threshMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+      const endMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const papiWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const papiRed = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+      const approachMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      const blueTaxiBulb = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const bulbGeo = new THREE.SphereGeometry(0.26, 6, 6);
+
+      const getRunwayOffsetPoint = (rw, alongT, sideSign, offset = 0) => {
+        const cosR = Math.cos(rw.rot);
+        const sinR = Math.sin(rw.rot);
+        const distFromCenter = sideSign * (rw.width * 0.5 + offset);
+        return {
+          x: rw.ox + alongT * cosR + distFromCenter * sinR,
+          z: rw.oz - alongT * sinR + distFromCenter * cosR
+        };
+      };
+
+      for (const rw of ap.runways) {
+        const [desA, desB] = rw.id.split('/');
+        const rwTex = createCdgRunwayTexture(desA, desB);
+        const rwMat = new THREE.MeshStandardMaterial({
+          map: rwTex,
+          roughness: 0.86,
+          metalness: 0.05,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2
+        });
+
+        const rwGroup = new THREE.Group();
+        rwGroup.position.set(rw.ox, 0.22, rw.oz);
+        rwGroup.rotation.y = rw.rot;
+
+        const shoulderSlab = new THREE.Mesh(
+          new THREE.BoxGeometry(rw.length + 16.0, 0.22, rw.width + 2.8),
+          shoulderMat
+        );
+        shoulderSlab.receiveShadow = true;
+
+        const topPlane = new THREE.Mesh(new THREE.PlaneGeometry(rw.width, rw.length), rwMat);
+        topPlane.rotation.x = -Math.PI * 0.5;
+        topPlane.rotation.z = Math.PI * 0.5;
+        topPlane.position.y = 0.135;
+        topPlane.receiveShadow = true;
+        topPlane.renderOrder = 2;
+
+        rwGroup.add(shoulderSlab, topPlane);
+
+        const halfL = rw.length * 0.5;
+        const halfW = rw.width * 0.5 + 0.45;
+        for (let x = -halfL + 2; x <= halfL - 2; x += 5.0) {
+          const l1 = new THREE.Mesh(bulbGeo, edgeBulbMat);
+          l1.position.set(x, 0.30, -halfW);
+          const l2 = new THREE.Mesh(bulbGeo, edgeBulbMat);
+          l2.position.set(x, 0.30, halfW);
+          rwGroup.add(l1, l2);
+        }
+        for (let z = -halfW + 0.5; z <= halfW - 0.5; z += 1.1) {
+          const t1 = new THREE.Mesh(bulbGeo, threshMat);
+          t1.position.set(-halfL - 0.2, 0.30, z);
+          const t2 = new THREE.Mesh(bulbGeo, endMat);
+          t2.position.set(halfL + 0.2, 0.30, z);
+          rwGroup.add(t1, t2);
+        }
+        for (let i = 0; i < 4; i++) {
+          const pA = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.45), i < 2 ? papiWhite : papiRed);
+          pA.position.set(-halfL + 12, 0.32, halfW + 1.5 + i * 0.85);
+          const pB = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.45), i < 2 ? papiWhite : papiRed);
+          pB.position.set(halfL - 12, 0.32, -halfW - 1.5 - i * 0.85);
+          rwGroup.add(pA, pB);
+        }
+        for (let d = 9; d <= 32; d += 3.8) {
+          const barWidth = Math.abs(d - 20) < 2.5 ? 5.6 : 2.1;
+          for (let bz = -barWidth * 0.5; bz <= barWidth * 0.5; bz += 0.95) {
+            const b1 = new THREE.Mesh(bulbGeo, approachMat);
+            b1.position.set(-halfL - d, 0.42, bz);
+            const b2 = new THREE.Mesh(bulbGeo, approachMat);
+            b2.position.set(halfL + d, 0.42, bz);
+            rwGroup.add(b1, b2);
+          }
+        }
+        group.add(rwGroup);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. TAXIBANOR & TVÄRFÖRBINDELSER MELLAN NORRA & SÖDRA BANPARET
+      // -----------------------------------------------------------------------
+      const taxiSegments = [];
+      const runwayHoldMarkings = [];
+
+      const addTaxiSegment = (x1, z1, x2, z2, width = 7.6, withLights = true, flareEnds = true) => {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const length = Math.hypot(dx, dz);
+        if (length < 0.6) return;
+        taxiSegments.push({ x1, z1, x2, z2, width, withLights, flareEnds });
+        LFPG_TAXI_SEGS.push({ x1, z1, x2, z2, width });
+
+        const rot = Math.atan2(dx, dz);
+        const cx = (x1 + x2) * 0.5;
+        const cz = (z1 + z2) * 0.5;
+        const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.22, length), pavementMat);
+        baseMesh.position.set(cx, 0.22, cz);
+        baseMesh.rotation.y = rot;
+        group.add(baseMesh);
+
+        if (flareEnds) {
+          const filletGeo = new THREE.CylinderGeometry(width * 0.5, width * 0.5, 0.22, 16);
+          const f1 = new THREE.Mesh(filletGeo, pavementMat);
+          f1.position.set(x1, 0.22, z1);
+          const f2 = new THREE.Mesh(filletGeo, pavementMat);
+          f2.position.set(x2, 0.22, z2);
+          group.add(f1, f2);
+        }
+      };
+
+      const rw09L = ap.runways[0];
+      const rw09R = ap.runways[1];
+      const rw08L = ap.runways[2];
+      const rw08R = ap.runways[3];
+
+      // Parallelltaxibanor mellan norra banparet (z = -76) och söder om 09R (z = -51)
+      addTaxiSegment(-82, -76, 92, -76, 7.6);
+      addTaxiSegment(-82, -51, 92, -51, 7.8);
+
+      // Parallelltaxibanor norr om 08L (z = 54) och mellan södra banparet (z = 80)
+      addTaxiSegment(-82, 54, 92, 54, 7.8);
+      addTaxiSegment(-82, 80, 92, 80, 7.6);
+
+      // Tvärförbindelser mellan Terminal 1, Terminal 2 och banorna
+      addTaxiSegment(-54, -28, -54, -51, 7.4);
+      addTaxiSegment(-24, -28, -24, -51, 7.4);
+      addTaxiSegment(18, -28, 18, -51, 7.4);
+      addTaxiSegment(56, -28, 56, -51, 7.4);
+
+      addTaxiSegment(-46, 20, -46, 54, 7.4);
+      addTaxiSegment(4, 24, 4, 54, 7.4);
+      addTaxiSegment(44, 24, 44, 54, 7.4);
+      addTaxiSegment(76, 20, 76, 54, 7.4);
+
+      // Västra och östra ringtaxibanan runt hela flygplatsen (kopplar ihop alla 4 banor & båda terminalerna)
+      addTaxiSegment(-82, -76, -82, 80, 7.6);
+      addTaxiSegment(92, -76, 92, 80, 7.6);
+
+      // Direkt taxilänk genom centrala terminalområdet mellan T1 och T2
+      addTaxiSegment(-46, -28, 76, -28, 7.4);
+      addTaxiSegment(-46, 24, 76, 24, 7.4);
+
+      const addRunwayExit = (rw, alongT, sideSign, exitAngleOffset = 0) => {
+        const edgePt = getRunwayOffsetPoint(rw, alongT, sideSign, 0);
+        const startPt = getRunwayOffsetPoint(rw, alongT, sideSign - 0.28 * sideSign, 0);
+        const taxiPt = getRunwayOffsetPoint(rw, alongT + exitAngleOffset, sideSign, 8.2);
+        addTaxiSegment(startPt.x, startPt.z, taxiPt.x, taxiPt.z, 7.2, false, true);
+
+        const mx = (edgePt.x + taxiPt.x) * 0.5;
+        const mz = (edgePt.z + taxiPt.z) * 0.5;
+        const rot = Math.atan2(taxiPt.x - startPt.x, taxiPt.z - startPt.z);
+        runwayHoldMarkings.push({ x: mx, z: mz, rot, width: 6.2 });
+      };
+
+      for (const t of [-48, -18, 16, 46]) {
+        addRunwayExit(rw09L, t, 1, t > 0 ? -5 : 5);
+        addRunwayExit(rw09R, t, -1, t > 0 ? -5 : 5);
+        addRunwayExit(rw09R, t, 1, t > 0 ? -5 : 5);
+        addRunwayExit(rw08L, t, -1, t > 0 ? -5 : 5);
+        addRunwayExit(rw08L, t, 1, t > 0 ? -5 : 5);
+        addRunwayExit(rw08R, t, -1, t > 0 ? -5 : 5);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3B. SÖMLÖS TOPPYTA FÖR ALLA TAXIBANOR & PLATTOR
+      // -----------------------------------------------------------------------
+      (function buildSeamlessCdgTaxiSurface() {
+        const minX = -115, maxX = 120;
+        const minZ = -115, maxZ = 115;
+        const spanW = maxX - minX;
+        const spanD = maxZ - minZ;
+        const texSize = 2048;
+        const scaleX = texSize / spanW;
+        const scaleZ = texSize / spanD;
+        const scaleAvg = (scaleX + scaleZ) * 0.5;
+        const toX = (wx) => (wx - minX) * scaleX;
+        const toZ = (wz) => (wz - minZ) * scaleZ;
+        const toPx = (wLen) => wLen * scaleAvg;
+
+        const surfCanvas = document.createElement('canvas');
+        surfCanvas.width = texSize;
+        surfCanvas.height = texSize;
+        const ctx = surfCanvas.getContext('2d');
+
+        const fillRoundRect = (cx, cz, w, d, r) => {
+          const x = toX(cx - w * 0.5);
+          const y = toZ(cz - d * 0.5);
+          const rw = w * scaleX;
+          const rh = d * scaleZ;
+          const rr = Math.min(toPx(r), rw * 0.5, rh * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(x + rr, y);
+          ctx.arcTo(x + rw, y, x + rw, y + rh, rr);
+          ctx.arcTo(x + rw, y + rh, x, y + rh, rr);
+          ctx.arcTo(x, y + rh, x, y, rr);
+          ctx.arcTo(x, y, x + rw, y, rr);
+          ctx.closePath();
+          ctx.fill();
+        };
+
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.fillStyle = '#383e47';
+        ctx.strokeStyle = '#383e47';
+        ctx.beginPath();
+        ctx.arc(toX(-46), toZ(-4), toPx(36), 0, Math.PI * 2);
+        ctx.fill();
+        fillRoundRect(-16, -2, 34, 44, 2.4);
+        fillRoundRect(34, 0, 96, 76, 2.6);
+        fillRoundRect(0, -36, 156, 24, 2.2);
+
+        for (const seg of taxiSegments) {
+          ctx.lineWidth = toPx(seg.width + 0.45);
+          ctx.beginPath();
+          ctx.moveTo(toX(seg.x1), toZ(seg.z1));
+          ctx.lineTo(toX(seg.x2), toZ(seg.z2));
+          ctx.stroke();
+        }
+
+        // Gula streckade sidolinjer
+        const sideLineThickness = 0.28;
+        const sideInset = 0.34;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = toPx(sideLineThickness);
+        ctx.lineCap = 'butt';
+        ctx.setLineDash([toPx(1.85), toPx(1.35)]);
+
+        for (const seg of taxiSegments) {
+          const dx = seg.x2 - seg.x1;
+          const dz = seg.z2 - seg.z1;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.6) continue;
+          const ux = dx / len;
+          const uz = dz / len;
+          const nx = -uz;
+          const nz = ux;
+          const sideOffset = seg.width * 0.5 - sideInset;
+          const ext = seg.width * 0.35;
+
+          for (const side of [-1, 1]) {
+            const ox = nx * side * sideOffset;
+            const oz = nz * side * sideOffset;
+            ctx.beginPath();
+            ctx.moveTo(toX(seg.x1 - ux * ext + ox), toZ(seg.z1 - uz * ext + oz));
+            ctx.lineTo(toX(seg.x2 + ux * ext + ox), toZ(seg.z2 + uz * ext + oz));
+            ctx.stroke();
+          }
+        }
+
+        // Inre asfaltsyta
+        ctx.setLineDash([]);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.fillStyle = '#454b55';
+        ctx.strokeStyle = '#454b55';
+        ctx.beginPath();
+        ctx.arc(toX(-46), toZ(-4), toPx(35.4), 0, Math.PI * 2);
+        ctx.fill();
+        fillRoundRect(-16, -2, 33.1, 43.1, 2.0);
+        fillRoundRect(34, 0, 95.1, 75.1, 2.2);
+        fillRoundRect(0, -36, 155.1, 23.1, 1.8);
+
+        for (const seg of taxiSegments) {
+          ctx.lineWidth = toPx(seg.width - (sideInset + sideLineThickness * 0.5) * 2 + 0.04);
+          ctx.beginPath();
+          ctx.moveTo(toX(seg.x1), toZ(seg.z1));
+          ctx.lineTo(toX(seg.x2), toZ(seg.z2));
+          ctx.stroke();
+        }
+
+        // Gula centrumlinjer
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = toPx(0.22);
+        for (const seg of taxiSegments) {
+          ctx.beginPath();
+          ctx.moveTo(toX(seg.x1), toZ(seg.z1));
+          ctx.lineTo(toX(seg.x2), toZ(seg.z2));
+          ctx.stroke();
+        }
+
+        // Hold-short-linjer
+        ctx.lineCap = 'butt';
+        for (const hm of runwayHoldMarkings) {
+          ctx.save();
+          ctx.translate(toX(hm.x), toZ(hm.z));
+          ctx.rotate(-hm.rot);
+          const hw = toPx(hm.width * 0.5);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = toPx(0.22);
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(-hw, -toPx(0.22));
+          ctx.lineTo(hw, -toPx(0.22));
+          ctx.stroke();
+
+          ctx.setLineDash([toPx(0.65), toPx(0.55)]);
+          ctx.beginPath();
+          ctx.moveTo(-hw, toPx(0.22));
+          ctx.lineTo(hw, toPx(0.22));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Klipp ut banorna ur taxilagret
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = '#000000';
+        for (const rw of ap.runways) {
+          ctx.save();
+          ctx.translate(toX(rw.ox), toZ(rw.oz));
+          ctx.rotate(-rw.rot);
+          const rwPxL = toPx(rw.length + 14.5);
+          const rwPxW = toPx(rw.width + 0.2);
+          ctx.fillRect(-rwPxL * 0.5, -rwPxW * 0.5, rwPxL, rwPxW);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        const taxiSurfaceTex = new THREE.CanvasTexture(surfCanvas);
+        taxiSurfaceTex.anisotropy = 8;
+        taxiSurfaceTex.needsUpdate = true;
+
+        const taxiSurfaceMat = new THREE.MeshStandardMaterial({
+          map: taxiSurfaceTex,
+          transparent: true,
+          alphaTest: 0.08,
+          roughness: 0.86,
+          metalness: 0.05,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
+        });
+
+        const taxiSurfaceMesh = new THREE.Mesh(new THREE.PlaneGeometry(spanW, spanD), taxiSurfaceMat);
+        taxiSurfaceMesh.rotation.x = -Math.PI * 0.5;
+        taxiSurfaceMesh.position.set((minX + maxX) * 0.5, 0.352, (minZ + maxZ) * 0.5);
+        taxiSurfaceMesh.receiveShadow = true;
+        taxiSurfaceMesh.renderOrder = 1;
+        group.add(taxiSurfaceMesh);
+
+        // Blå taxibelysning
+        for (const seg of taxiSegments) {
+          if (!seg.withLights) continue;
+          const dx = seg.x2 - seg.x1;
+          const dz = seg.z2 - seg.z1;
+          const length = Math.hypot(dx, dz);
+          if (length < 14) continue;
+          const rot = Math.atan2(dx, dz);
+          const nx = Math.cos(rot) * (seg.width * 0.5 + 0.18);
+          const nz = -Math.sin(rot) * (seg.width * 0.5 + 0.18);
+          const steps = Math.floor(length / 11);
+          for (let s = 1; s < steps; s++) {
+            const t = s / steps;
+            const px = seg.x1 + dx * t;
+            const pz = seg.z1 + dz * t;
+            for (const side of [-1, 1]) {
+              const bulb = new THREE.Mesh(bulbGeo, blueTaxiBulb);
+              bulb.scale.setScalar(0.60);
+              bulb.position.set(px + nx * side, 0.37, pz + nz * side);
+              group.add(bulb);
+            }
+          }
+        }
+      })();
+
+      // -----------------------------------------------------------------------
+      // 4. IKONISKA TERMINAL 1 ("CAMEMBERT"), TERMINAL 2A–2F & FLYGLEDARTORN
+      // -----------------------------------------------------------------------
+      const structStart = group.children.length;
+
+      // 4A. TERMINAL 1 — PAUL ANDREUS RUNDA BRUTALIST- OCH GLASBYGGNAD MED SATELLITER
+      const t1Group = new THREE.Group();
+      t1Group.position.set(-46, 0.35, -4);
+
+      const t1Base = new THREE.Mesh(new THREE.CylinderGeometry(12.2, 12.6, 2.6, 36), brutalistConcreteMat);
+      t1Base.position.y = 1.3;
+      const t1Core = new THREE.Mesh(new THREE.CylinderGeometry(11.6, 11.6, 5.4, 36), interiorWarmMat);
+      t1Core.position.y = 5.3;
+      const t1Glass = new THREE.Mesh(new THREE.CylinderGeometry(12.5, 12.5, 5.6, 36), t1GlassMat);
+      t1Glass.position.y = 5.3;
+      const t1Roof = new THREE.Mesh(new THREE.CylinderGeometry(13.2, 12.8, 1.1, 36), brutalistConcreteMat);
+      t1Roof.position.y = 8.6;
+
+      // Öppet ljusgårdscentrum med korsande rulltrappstuber i glas
+      const atriumWell = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 1.3, 24), darkFacadeMat);
+      atriumWell.position.y = 8.65;
+      for (let t = 0; t < 3; t++) {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 9.2, 12), tubeGlassMat);
+        tube.position.set(0, 7.6 + t * 0.45, 0);
+        tube.rotation.z = Math.PI * 0.42;
+        tube.rotation.y = (t * Math.PI) / 3;
+        t1Group.add(tube);
+      }
+
+      const t1Sign = new THREE.Mesh(
+        new THREE.BoxGeometry(14, 1.8, 0.35),
+        new THREE.MeshBasicMaterial({
+          map: createCdgSignTexture('#0b2254', '#ffffff', 'PARIS · CDG', 'TERMINAL 1'),
+          toneMapped: false
+        })
+      );
+      t1Sign.position.set(0, 10.1, 12.2);
+      t1Group.add(t1Base, t1Core, t1Glass, t1Roof, atriumWell, t1Sign);
+
+      // 7 Runda Satelliter runt Terminal 1 med täckta inglasade gångtunnlar & ringgång
+      const satAngles = [-2.55, -1.85, -1.15, -0.45, 0.45, 1.35, 2.25];
+      satAngles.forEach((ang, idx) => {
+        const dist = 20.0;
+        const sx = Math.cos(ang) * dist;
+        const sz = Math.sin(ang) * dist;
+
+        // Förbindelsetunnel som går hela vägen in i både huvudcylindern (r=12) och satelliten (r=4)
+        const tunnelLen = dist - 8.5;
+        const tunnelBase = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.6, tunnelLen), concreteMat);
+        tunnelBase.position.set(Math.cos(ang) * (10.2 + tunnelLen * 0.5), 0.8, Math.sin(ang) * (10.2 + tunnelLen * 0.5));
+        tunnelBase.rotation.y = -ang + Math.PI * 0.5;
+
+        const tunnelGlass = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.5, tunnelLen), tubeGlassMat);
+        tunnelGlass.position.set(Math.cos(ang) * (10.2 + tunnelLen * 0.5), 2.35, Math.sin(ang) * (10.2 + tunnelLen * 0.5));
+        tunnelGlass.rotation.y = -ang + Math.PI * 0.5;
+
+        const satBase = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.0, 1.8, 20), brutalistConcreteMat);
+        satBase.position.set(sx, 0.9, sz);
+        const satGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.1, 4.1, 2.6, 20), t1GlassMat);
+        satGlass.position.set(sx, 3.1, sz);
+        const satRoof = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.2, 0.65, 20), roofMat);
+        satRoof.position.set(sx, 4.7, sz);
+
+        const satSign = new THREE.Mesh(
+          new THREE.BoxGeometry(2.6, 0.9, 0.2),
+          new THREE.MeshBasicMaterial({
+            map: createCdgSignTexture('#1e3a8a', '#ffffff', `SAT ${idx + 1}`),
+            toneMapped: false
+          })
+        );
+        satSign.position.set(sx, 5.4, sz);
+        satSign.lookAt(sx * 2, 5.4, sz * 2);
+
+        t1Group.add(tunnelBase, tunnelGlass, satBase, satGlass, satRoof, satSign);
+      });
+
+      group.add(t1Group);
+
+      // 4B. TERMINAL 2 (2A, 2B, 2C, 2D, 2E, 2F) & CDGVAL SKYTTELBANA MELLAN T1 OCH T2
+      const t2Group = new THREE.Group();
+
+      // CDGVAL upphöjd inglasad skyttelbana som fysiskt kopplar ihop Terminal 1, Flygledartornet och Terminal 2
+      const cdgvalBridge = new THREE.Mesh(new THREE.BoxGeometry(58, 1.6, 2.8), tubeGlassMat);
+      cdgvalBridge.position.set(-15, 4.6, -4);
+      const cdgvalDeck = new THREE.Mesh(new THREE.BoxGeometry(58, 0.55, 3.2), concreteMat);
+      cdgvalDeck.position.set(-15, 3.55, -4);
+      t2Group.add(cdgvalBridge, cdgvalDeck);
+
+      for (const px of [-31, -20, -10, 0, 10]) {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 3.4, 10), concreteMat);
+        pillar.position.set(px, 1.7, -4);
+        t2Group.add(pillar);
+      }
+
+      // Centrala Gare Aéroport CDG 2 TGV-station & glaskupol (x = 18, z = 0)
+      const tgvBase = new THREE.Mesh(new THREE.BoxGeometry(16, 2.6, 30), concreteMat);
+      tgvBase.position.set(18, 1.65, 0);
+      const tgvGlass = new THREE.Mesh(new THREE.BoxGeometry(16.6, 5.2, 30.6), terminalGlassMat);
+      tgvGlass.position.set(18, 5.5, 0);
+      const tgvVault = new THREE.Mesh(
+        new THREE.CylinderGeometry(8.6, 8.6, 31.2, 24, 1, false, 0, Math.PI),
+        roofMat
+      );
+      tgvVault.rotation.z = Math.PI * 0.5;
+      tgvVault.rotation.y = Math.PI * 0.5;
+      tgvVault.position.set(18, 8.1, 0);
+      t2Group.add(tgvBase, tgvGlass, tgvVault);
+
+      // Norra (2A/2C) och Södra (2B/2D) välvda terminalhallar
+      const buildTerminal2Wing = (wx, wz, len, label) => {
+        const wg = new THREE.Group();
+        wg.position.set(wx, 0.35, wz);
+
+        const base = new THREE.Mesh(new THREE.BoxGeometry(len, 2.2, 9.6), concreteMat);
+        base.position.y = 1.1;
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(len - 0.6, 3.6, 9.2), interiorWarmMat);
+        inner.position.y = 4.0;
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(len + 0.5, 3.8, 10.0), terminalGlassMat);
+        glass.position.y = 4.0;
+
+        // Välvt tak typiskt för Terminal 2
+        const roof = new THREE.Mesh(
+          new THREE.CylinderGeometry(5.3, 5.3, len + 0.8, 20, 1, false, 0, Math.PI),
+          roofMat
+        );
+        roof.rotation.z = Math.PI * 0.5;
+        roof.position.y = 5.9;
+
+        // Takribbor längs hela hallen
+        for (let rx = -len * 0.46; rx <= len * 0.46; rx += 4.6) {
+          const rib = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 10.6), ribMat);
+          rib.position.set(rx, 7.9, 0);
+          wg.add(rib);
+        }
+
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(12, 1.5, 0.3),
+          new THREE.MeshBasicMaterial({
+            map: createCdgSignTexture('#0b2254', '#ffffff', label, 'AÉROPORT PARIS-CDG'),
+            toneMapped: false
+          })
+        );
+        sign.position.set(0, 9.2, wz < 0 ? -5.1 : 5.1);
+        if (wz < 0) sign.rotation.y = Math.PI;
+
+        wg.add(base, inner, glass, roof, sign);
+        t2Group.add(wg);
+      };
+
+      buildTerminal2Wing(16, -15, 48, 'TERMINAL 2A · 2C');
+      buildTerminal2Wing(16, 15, 48, 'TERMINAL 2B · 2D');
+      buildTerminal2Wing(54, -14, 24, 'TERMINAL 2E');
+      buildTerminal2Wing(54, 14, 24, 'TERMINAL 2F');
+
+      // Täckta glaskorridorer som binder ihop 2A/2C med 2E samt 2B/2D med 2F
+      for (const cz of [-14.5, 14.5]) {
+        const linkBase = new THREE.Mesh(new THREE.BoxGeometry(8, 2.0, 6.4), concreteMat);
+        linkBase.position.set(41, 1.35, cz);
+        const linkGlass = new THREE.Mesh(new THREE.BoxGeometry(8, 3.2, 6.8), tubeGlassMat);
+        linkGlass.position.set(41, 3.95, cz);
+        const linkRoof = new THREE.Mesh(new THREE.BoxGeometry(8, 0.55, 7.2), roofMat);
+        linkRoof.position.set(41, 5.8, cz);
+        t2Group.add(linkBase, linkGlass, linkRoof);
+      }
+
+      // Tvärgående glaskorridor mellan Terminal 2E och Terminal 2F
+      const cross2EFBase = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.0, 22), concreteMat);
+      cross2EFBase.position.set(54, 1.35, 0);
+      const cross2EFGlass = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.2, 22), tubeGlassMat);
+      cross2EFGlass.position.set(54, 3.95, 0);
+      const cross2EFRoof = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.55, 22), roofMat);
+      cross2EFRoof.position.set(54, 5.8, 0);
+      t2Group.add(cross2EFBase, cross2EFGlass, cross2EFRoof);
+
+      // Terminal 2E Satellit S3 / Galerie Parisienne (x = 76, z = 0)
+      const s3Base = new THREE.Mesh(new THREE.BoxGeometry(10, 2.2, 32), concreteMat);
+      s3Base.position.set(76, 1.45, 0);
+      const s3Glass = new THREE.Mesh(new THREE.BoxGeometry(10.6, 3.8, 32.6), terminalGlassMat);
+      s3Glass.position.set(76, 4.45, 0);
+      const s3Roof = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.8, 33.4), roofMat);
+      s3Roof.position.set(76, 6.75, 0);
+      t2Group.add(s3Base, s3Glass, s3Roof);
+
+      // LISA skytteltåg-viadukt mellan 2E/2F och Satellit S3 (med bropelare)
+      const lisaBridge = new THREE.Mesh(new THREE.BoxGeometry(18, 1.6, 2.8), tubeGlassMat);
+      lisaBridge.position.set(65, 4.6, 0);
+      const lisaDeck = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 3.1), concreteMat);
+      lisaDeck.position.set(65, 3.55, 0);
+      const lisaPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 3.4, 10), concreteMat);
+      lisaPillar.position.set(65, 1.7, 0);
+      t2Group.add(lisaBridge, lisaDeck, lisaPillar);
+
+      group.add(t2Group);
+
+      // 4C. CDG FLYGLEDARTORN (92 M MÖRKBLÅTT/VITT TORN) – HOPKOPPLAT MED TERMINAL 2A
+      const towerGroup = new THREE.Group();
+      towerGroup.position.set(-10, 0.35, -24);
+
+      const atcBase = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.6, 9.0), concreteMat);
+      atcBase.position.set(0, 1.8, 0);
+      const atcGlass = new THREE.Mesh(new THREE.BoxGeometry(9.3, 1.2, 9.3), terminalGlassMat);
+      atcGlass.position.set(0, 2.2, 0);
+
+      // Inglasad förbindelsegång från flygledartornet rakt in i Terminal 2A
+      const towerLink = new THREE.Mesh(new THREE.BoxGeometry(6.0, 2.2, 8.0), tubeGlassMat);
+      towerLink.position.set(3.2, 2.2, 5.2);
+      towerGroup.add(atcBase, atcGlass, towerLink);
+
+      // Tornskaft i mörkblått och vitt (92 m)
+      const shaftLower = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.0, 9.0, 16), airFranceBlueMat);
+      shaftLower.position.set(0, 8.1, 0);
+      const shaftUpper = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.5, 7.5, 16), concreteMat);
+      shaftUpper.position.set(0, 16.3, 0);
+      const cabFlare = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 1.6, 1.6, 16), airFranceBlueMat);
+      cabFlare.position.set(0, 20.8, 0);
+      const cabBalcony = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.5, 0.5, 16), concreteMat);
+      cabBalcony.position.set(0, 21.8, 0);
+      const cabCore = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.0, 2.2, 16), interiorWarmMat);
+      cabCore.position.set(0, 23.1, 0);
+      const cabGlass = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.3, 2.4, 16), towerGlassMat);
+      cabGlass.position.set(0, 23.15, 0);
+      const cabRoof = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 3.9, 0.65, 16), airFranceRedMat);
+      cabRoof.position.set(0, 24.65, 0);
+
+      const smrRadar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.45, 0.35), concreteMat);
+      smrRadar.position.set(0, 25.3, 0);
+      radarDishes.push(smrRadar);
+
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      beacon.position.set(2.0, 25.4, 1.3);
+      beacons.push(beacon);
+
+      towerGroup.add(shaftLower, shaftUpper, cabFlare, cabBalcony, cabCore, cabGlass, cabRoof, smrRadar, beacon);
+      group.add(towerGroup);
+
+      // 4D. TANKSTATION & AIR FRANCE INDUSTRIES HANGAR (HOPKOPPLADE MED NORRA PLATTA & SERVICEVÄG)
+      if (ap.serviceLocal) {
+        const fg = new THREE.Group();
+        fg.position.set(ap.serviceLocal.fuel.x, 0.35, ap.serviceLocal.fuel.z);
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(22, 0.95, 14), concreteMat);
+        canopy.position.y = 5.0;
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(22.4, 0.65, 14.4), airFranceBlueMat);
+        fascia.position.y = 4.6;
+        fg.add(canopy, fascia);
+        for (const px of [-8.5, 8.5]) {
+          for (const pz of [-5.2, 5.2]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 4.6, 0.55), darkFacadeMat);
+            post.position.set(px, 2.4, pz);
+            fg.add(post);
+          }
+        }
+        group.add(fg);
+
+        const gg = new THREE.Group();
+        gg.position.set(ap.serviceLocal.garage.x, 0.35, ap.serviceLocal.garage.z);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(25, 9.6, 19), hangarMat);
+        body.position.y = 4.8;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(26.5, 1.2, 20.5), airFranceBlueMat);
+        top.position.y = 10.2;
+        const afSign = new THREE.Mesh(
+          new THREE.BoxGeometry(18, 1.4, 0.25),
+          new THREE.MeshBasicMaterial({
+            map: createCdgSignTexture('#0b2254', '#ffffff', 'AIR FRANCE INDUSTRIES'),
+            toneMapped: false
+          })
+        );
+        afSign.position.set(0, 11.4, -9.8);
+        afSign.rotation.y = Math.PI;
+        gg.add(body, top, afSign);
+        for (const dx of [-7, 0, 7]) {
+          const shutter = new THREE.Mesh(new THREE.BoxGeometry(5.5, 6.6, 0.3), steelMat);
+          shutter.position.set(dx, 3.5, -9.6);
+          gg.add(shutter);
+        }
+        group.add(gg);
+
+        // Sammanbindande asfalterad serviceväg mellan tankstationen, hangaren och Terminal 2
+        const serviceRoad = new THREE.Mesh(new THREE.BoxGeometry(144, 0.23, 6.5), pavementMat);
+        serviceRoad.position.set(0, 0.218, -34);
+        group.add(serviceRoad);
+      }
+
+      // 4E. VINDSTRUTAR LÄNGS BANORNA
+      for (const [wx, wz] of [[-70, -56], [72, 60]]) {
+        const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 4.5, 8), concreteMat);
+        sockPole.position.set(wx, 2.6, wz);
+        const sock = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 2.2, 10, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+        );
+        sock.rotation.z = -Math.PI * 0.42;
+        sock.position.set(wx + 1.0, 4.6, wz);
+        windsocks.push(sock);
+        group.add(sockPole, sock);
+      }
+
+      for (let i = structStart; i < group.children.length; i++) {
+        group.children[i].traverse(o => { o.userData.struct = true; });
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. PASSAGERARGATER & JETBRYGGOR VID TERMINAL 2 (2A–2F)
+      // -----------------------------------------------------------------------
+      const gateCount = 6;
+      const spacing = Math.min(13, gateSpread / (gateCount - 1));
+      const startX = -8;
+      const gateZ = 27.5;
+      const gateCodes = ['B12', 'B18', 'D4', 'D10', 'F22', 'F28'];
+
+      for (let i = 0; i < gateCount; i++) {
+        const gx = startX + i * spacing;
+        const tunnelStart = 20.0;
+        const tunnelEnd = gateZ - 1.5;
+        const tunnelLen = Math.max(4.5, tunnelEnd - tunnelStart);
+        const tunnelMid = (tunnelStart + tunnelEnd) * 0.5;
+
+        const walkway = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.30, tunnelLen), concreteMat);
+        walkway.position.set(gx, 3.25, tunnelMid);
+        const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.34, tunnelLen), concreteMat);
+        bridgeRoof.position.set(gx, 5.10, tunnelMid);
+        group.add(walkway, bridgeRoof);
+
+        for (const side of [-1, 1]) {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.65, tunnelLen), tubeGlassMat);
+          wall.position.set(gx + side * 1.6, 4.18, tunnelMid);
+          group.add(wall);
+        }
+
+        const rotunda = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 2.2, 14), concreteMat);
+        rotunda.position.set(gx, 4.10, tunnelEnd);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.38, 3.2, 0.38), steelMat);
+        post.position.set(gx + 3.4, 1.8, gateZ);
+        const signMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(2.8, 1.4, 0.30),
+          new THREE.MeshBasicMaterial({
+            map: createCdgSignTexture('#0b2254', '#ffffff', `PORTE ${gateCodes[i]}`, 'PARIS-CDG'),
+            toneMapped: false
+          })
+        );
+        signMesh.position.set(gx + 3.4, 3.1, gateZ);
+
+        const leadLine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.018, 12), yellowLineMat);
+        leadLine.position.set(gx, 0.36, gateZ + 5.5);
+        const stopBar = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.022, 0.22), whiteLineMat);
+        stopBar.position.set(gx, 0.362, gateZ - 0.8);
+        const safetyZone = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.018, 1.8), redMarkMat);
+        safetyZone.position.set(gx + 3.2, 0.36, gateZ - 1.5);
+
+        group.add(rotunda, post, signMesh, leadLine, stopBar, safetyZone);
+      }
+
+      // -----------------------------------------------------------------------
+      // 6. SKALENLIGA AIR FRANCE & TRANSAVIA TRAFIKFLYGPLAN
+      // -----------------------------------------------------------------------
+      const afWide1 = buildCdgAirliner('airfrance', envMap, true);
+      afWide1.position.set(startX + spacing * 2, 0.35, gateZ + 1.5);
+
+      const afWide2 = buildCdgAirliner('airfrance', envMap, true);
+      afWide2.position.set(startX + spacing * 4, 0.35, gateZ + 1.5);
+
+      const afNarrow = buildCdgAirliner('airfrance', envMap, false);
+      afNarrow.position.set(startX + spacing * 1, 0.35, gateZ + 1.2);
+
+      const transaviaT1 = buildCdgAirliner('transavia', envMap, false);
+      transaviaT1.position.set(-46, 0.35, 24.5);
+      transaviaT1.rotation.y = Math.PI;
+
+      const afTakeoff09R = buildCdgAirliner('airfrance', envMap, true);
+      afTakeoff09R.position.set(-34, 0.355, -64);
+      afTakeoff09R.rotation.y = -Math.PI * 0.5;
+
+      const afLanding08L = buildCdgAirliner('airfrance', envMap, false);
+      afLanding08L.position.set(38, 0.355, 68);
+      afLanding08L.rotation.y = Math.PI * 0.5;
+
+      group.add(afWide1, afWide2, afNarrow, transaviaT1, afTakeoff09R, afLanding08L);
+
+      // Strålkastarmaster längs plattorna
+      const lampTopMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+      for (const [mx, mz] of [[-16, 36], [28, 36], [70, 36], [-16, -28], [46, -28]]) {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 10.5, 8), steelMat);
+        mast.position.set(mx, 5.6, mz);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.38, 0.65), lampTopMat);
+        head.position.set(mx, 10.9, mz);
+        group.add(mast, head);
+      }
+
+      return group;
+    }
+
     // AMSTERDAM SCHIPHOL MEGA HUB (EHAM) - portad 3D-modell, skalad med EHAM_MODEL_SCALE
     // =========================================================================
     // START: AMSTERDAM AIRPORT SCHIPHOL 3D-MODELL (EHAM)
@@ -4570,6 +5869,17 @@
           group.rotation.y = ap.rotation;
           group.scale.setScalar(ESSA_MODEL_SCALE);
           buildArlandaAirport(group, ARLANDA_ESSA_MODEL_CONFIG, {
+            nightLights: this.nightLights, windsocks: this.windsocks,
+            radarDishes: this.radarDishes, beacons: [], glassMaterials: []
+          });
+          this.scene.add(group);
+          return;
+        }
+        if (ap.icao === 'LFPG') {
+          group.position.set(ap.x, ap.elevation + 0.18, ap.z);
+          group.rotation.y = ap.rotation;
+          group.scale.setScalar(LFPG_MODEL_SCALE);
+          buildParisCdgAirport(group, PARIS_LFPG_MODEL_CONFIG, {
             nightLights: this.nightLights, windsocks: this.windsocks,
             radarDishes: this.radarDishes, beacons: [], glassMaterials: []
           });
@@ -7199,6 +8509,19 @@
           }
           continue;
         }
+        if (ap.icao === 'LFPG') {
+          const EL = LFPG_MODEL_SCALE;
+          addSurface(ap, -46 * EL, -4 * EL, 70 * EL, 70 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, -16 * EL, -2 * EL, 34 * EL, 44 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, 34 * EL, 0, 96 * EL, 76 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, 0, -36 * EL, 156 * EL, 24 * EL, 0, ap.elevation + 0.43, 'serviceplatta');
+          for (const seg of LFPG_TAXI_SEGS) {
+            const dx = seg.x2 - seg.x1, dz = seg.z2 - seg.z1, len = Math.hypot(dx, dz);
+            if (len > 1) addSurface(ap, (seg.x1 + seg.x2) * 0.5 * EL, (seg.z1 + seg.z2) * 0.5 * EL,
+              seg.width * EL, len * EL, Math.atan2(dx, dz), ap.elevation + 0.43, 'taxibana');
+          }
+          continue;
+        }
         if (ap.icao === 'EHAM') {
           const EH = EHAM_MODEL_SCALE;
           addSurface(ap, 0, 6 * EH, 104 * EH, 104 * EH, 0, ap.elevation + 0.43, 'platta');
@@ -7295,6 +8618,9 @@
       // Amsterdam Schiphol (EHAM) – egna kolliderare för hubbens byggnader
       const EHAM_ROWS = AMSTERDAM_EHAM_COLLIDERS.map(([lx, lz, w, d, h]) =>
         [lx * EHAM_MODEL_SCALE, lz * EHAM_MODEL_SCALE, w * EHAM_MODEL_SCALE, d * EHAM_MODEL_SCALE, h * EHAM_MODEL_SCALE]);
+      // Paris Charles de Gaulle (LFPG) – egna kolliderare för hubbens byggnader
+      const LFPG_ROWS = PARIS_LFPG_COLLIDERS.map(([lx, lz, w, d, h]) =>
+        [lx * LFPG_MODEL_SCALE, lz * LFPG_MODEL_SCALE, w * LFPG_MODEL_SCALE, d * LFPG_MODEL_SCALE, h * LFPG_MODEL_SCALE]);
       const push = (mx, mz, baseY, w, d, h, rot) => {
         BUILDINGS.push({
           x: mx * K, z: mz * K, hw: w * K / 2, hd: d * K / 2, h: h * K,
@@ -7306,7 +8632,8 @@
         const rows = ap.serviceOnly ? [[-145, 145, 44, 32, 16]]
           : ap.icao === 'ESSA' ? ESSA_ROWS
             : ap.icao === 'EHAM' ? EHAM_ROWS
-              : (TABLE[ap.size] || TABLE[1]);
+              : ap.icao === 'LFPG' ? LFPG_ROWS
+                : (TABLE[ap.size] || TABLE[1]);
         const c = Math.cos(ap.rotation), s = Math.sin(ap.rotation);
         for (const [lx, lz, w, d, h] of rows) {
           const mx = ap.x + lx * c + lz * s, mz = ap.z - lx * s + lz * c;
