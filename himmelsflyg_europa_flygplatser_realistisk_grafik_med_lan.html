@@ -8885,7 +8885,8 @@
           else if (Math.abs(eul.z) > (easyLand ? .45 : .3)) why = 'för mycket bankning';
           else if (eul.x < (easyLand ? -.2 : -.1)) why = 'nosen först';
           else if (easyLand && gi.rw && !S.auto && V * 3.6 < minLandKmh) why = `för låg fart vid landning (${(V * 3.6).toFixed(0)} km/h – minst ${minLandKmh})`;
-          else if (!gi.rw && (V > 45 || Math.abs(terrainH(S.pos.x + 8, S.pos.z) - terrainH(S.pos.x - 8, S.pos.z)) > 3)) why = 'för ojämn terräng';
+          else if (!gi.rw && (V > (easyLand ? 65 : 45) || Math.abs(terrainH(S.pos.x + 8, S.pos.z) - terrainH(S.pos.x - 8, S.pos.z)) > (easyLand ? 4.5 : 3))) why = 'för ojämn terräng';
+          else if (easyLand && !gi.rw && !S.auto && V * 3.6 < minLandKmh / 2) why = `för låg fart vid fältlandning (${(V * 3.6).toFixed(0)} km/h – minst ${minLandKmh / 2})`;
           if (why) { crash(why); return; }
           msg(gi.rw ? (vy > -1.2 ? '🛬 Perfekt landning!' : '🛬 Landning OK') + `<br><small>${gi.rw.name}</small>` : '🌾 Landade på fältet', 2200);
         }
