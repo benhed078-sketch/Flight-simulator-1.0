@@ -8876,12 +8876,15 @@
         if (!S.onGround) {
           eul.setFromQuaternion(S.q, 'YXZ');
           const vy = S.v.y;
+          const easyLand = MODE === 'easy';
+          const minLandKmh = { 1: 400, 2: 150, 3: 360 }[currentId];
           let why = null;
           if (gi.water) why = 'nödlandning i vattnet';
           else if (S.gearAnim < .9) why = 'buklandning – landningsstället var infällt (G)';
-          else if (vy < -4.5) why = `för hård landning (${vy.toFixed(1)} m/s)`;
-          else if (Math.abs(eul.z) > .3) why = 'för mycket bankning';
-          else if (eul.x < -.1) why = 'nosen först';
+          else if (vy < (easyLand ? -6.5 : -4.5)) why = `för hård landning (${vy.toFixed(1)} m/s)`;
+          else if (Math.abs(eul.z) > (easyLand ? .45 : .3)) why = 'för mycket bankning';
+          else if (eul.x < (easyLand ? -.2 : -.1)) why = 'nosen först';
+          else if (easyLand && gi.rw && !S.auto && V * 3.6 < minLandKmh) why = `för låg fart vid landning (${(V * 3.6).toFixed(0)} km/h – minst ${minLandKmh})`;
           else if (!gi.rw && (V > 45 || Math.abs(terrainH(S.pos.x + 8, S.pos.z) - terrainH(S.pos.x - 8, S.pos.z)) > 3)) why = 'för ojämn terräng';
           if (why) { crash(why); return; }
           msg(gi.rw ? (vy > -1.2 ? '🛬 Perfekt landning!' : '🛬 Landning OK') + `<br><small>${gi.rw.name}</small>` : '🌾 Landade på fältet', 2200);
