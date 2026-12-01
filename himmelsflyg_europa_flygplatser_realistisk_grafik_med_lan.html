@@ -385,7 +385,7 @@
   <div id="help" class="panel">
     <b>Styr:</b> W/S nos · A/D roll · Q/E sidroder · ↑/↓ gasa/bromsa (även Shift/Z) · [ ] trim · F klaffar · G ställ · B broms · V luftbroms<br>
     <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
-    <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
+    <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · <b>Ö/Ä växel upp/ner</b> (varje växel är ett fartband: 0% gas = förra växlens max, 100% = växlens max) · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
   </div>
   <div id="touch"><button id="tFire">🔥</button><button id="tUp">⛽+</button><button id="tDn">⛽−</button></div>
 
@@ -4935,7 +4935,7 @@
 
       g.userData = {
         id: 1, name: 'JAS 39 Gripen E', canShoot: true, retractable: true,
-        mass: 9500, area: 30, maxThrust: 118000, vMax: 610,
+        mass: 9500, area: 30, maxThrust: 118000, vMax: 610, gears: [50, 150, 300, 800, 1200, 1800],
         pitchPower: 4.2, rollPower: 7.5, yawPower: 2.2, liftSlope: 4.8,
         gearHeight: 1.86, camDist: 27, camHeight: 7,
         gearGroup, afterburner, innerFlame, canards, elevons, missileMeshes
@@ -5182,7 +5182,7 @@
 
       g.userData = {
         id: 2, name: 'Cessna 172S Skyhawk', canShoot: false, retractable: false,
-        mass: 1100, area: 16.2, maxThrust: 3800, vMax: 68,
+        mass: 1100, area: 16.2, maxThrust: 3800, vMax: 76, gears: [50, 200],
         pitchPower: 2.8, rollPower: 5.0, yawPower: 1.5, liftSlope: 5.2,
         gearHeight: 1.50, camDist: 23, camHeight: 6,
         propGroup, blurDisc, flaps
@@ -5450,7 +5450,7 @@
 
       g.userData = {
         id: 3, name: 'Boeing 737-800', canShoot: false, retractable: true,
-        mass: 68000, area: 125, maxThrust: 245000, vMax: 330,
+        mass: 68000, area: 125, maxThrust: 245000, vMax: 330, gears: [50, 300, 600, 1000],
         pitchPower: 2.1, rollPower: 2.8, yawPower: 1.2, liftSlope: 4.5,
         gearHeight: 3.35, camDist: 52, camHeight: 13,
         gearGroup, fanRotors, beaconTop, beaconBottom
@@ -8623,6 +8623,15 @@
       reset();
     }
 
+    function shiftGear(d) {
+      if (!S || !P || !P.gears || S.crashed) return;
+      const cur = S.gearIdx || 0, n = MathUtils.clamp(cur + d, 0, P.gears.length - 1);
+      if (n === cur) { msg(d > 0 ? '⚙ Redan i högsta växeln' : '⚙ Redan i lägsta växeln', 1200); return; }
+      S.gearIdx = n;
+      const lo = n > 0 ? P.gears[n - 1] : 0;
+      msg(`⚙ Växel ${n + 1}/${P.gears.length} · ${lo}–${P.gears[n]} km/h`, 1600);
+    }
+
     function confirmReset(text) {
       if (!S || S.crashed) return true;
       return confirm(text);
@@ -8642,7 +8651,7 @@
       S = {
         pos: start, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0, 'YXZ')),
         v: new THREE.Vector3(), w: new THREE.Vector3(), speed: 0, throttle: 0, flaps: 0, gear: true, gearAnim: 1,
-        brake: false, ci: { p: 0, r: 0, y: 0 }, crashed: false, onGround: true, score: 0, kills: 0,
+        brake: false, ci: { p: 0, r: 0, y: 0 }, crashed: false, onGround: true, score: 0, kills: 0, gearIdx: 0,
         t0: performance.now(), camMode: S ? S.camMode : 0, crashT: 0, trim: 0, engine: MODE !== 'adv', dropDir: Math.random() < .5 ? -1 : 1, brakeL: false, brakeR: false,
         wind: MODE === 'adv' ? new THREE.Vector3((Math.random() - .5) * 10, 0, (Math.random() - .5) * 10) : new THREE.Vector3(), gust: new THREE.Vector3()
       };
@@ -8657,7 +8666,7 @@
       hasLiftedOff = false;
       updateMenuVisibility();
       const vr = { 1: 250, 2: 105, 3: 270 }[currentId];
-      msg(`${P.name} · ${rw.name}<br><small>Full gas och rotera vid ~${vr} km/h</small>`, 4000);
+      msg(`${P.name} · ${rw.name}<br><small>Full gas och rotera vid ~${vr} km/h</small>${MODE === 'adv' && P.gears ? '<br><small>Avancerat: växla med Ö (upp) / Ä (ner)</small>' : ''}`, 4000);
     }
 
     const fwd = new THREE.Vector3(), up = new THREE.Vector3(), right = new THREE.Vector3(), F = new THREE.Vector3(),
@@ -8692,10 +8701,18 @@
       F.set(0, -M * G, 0);
 
       let thrust;
+      const advGear = MODE === 'adv' && P.gears && S.gearIdx != null && !S.auto;
+      let thrEff = S.throttle;
+      if (advGear) {
+        const gset = P.gears, gIdx = Math.min(S.gearIdx, gset.length - 1);
+        const gLo = gIdx > 0 ? gset[gIdx - 1] / 3.6 : 0, gHi = gset[gIdx] / 3.6;
+        const tgt = Math.max(Math.max(0, S.throttle) * gHi, Math.min(gLo, vf));
+        thrEff = MathUtils.clamp((tgt - vf) * .8, 0, 1);
+      }
       const upgradedVMax = P.vMax * (flightMods ? flightMods.topSpeedMultiplier : 1);
-      if (spec.jet) thrust = S.throttle * P.maxThrust * (1 - spec.thrustDecay * Math.min(1.2, Math.max(vf, 0) / upgradedVMax));
-      else thrust = S.throttle * P.maxThrust * Math.max(0, 1 - Math.max(vf, 0) / (upgradedVMax * 1.1));
-      if (currentId === 1 && S.throttle > .9) thrust *= 1.35;
+      if (spec.jet) thrust = thrEff * P.maxThrust * (1 - spec.thrustDecay * Math.min(1.2, Math.max(vf, 0) / upgradedVMax));
+      else thrust = thrEff * P.maxThrust * Math.max(0, 1 - Math.max(vf, 0) / (upgradedVMax * 1.1));
+      if (currentId === 1 && thrEff > .9) thrust *= 1.35;
       if (flightMods) thrust *= flightMods.accelMultiplier;
       if (!S.engine || (flightMods && !flightMods.hasFuel)) thrust = 0;
       F.addScaledVector(fwd, thrust * Math.pow(rho / 1.225, .7));
@@ -9302,7 +9319,6 @@
           gF += (A.G - gF) * Math.min(1, PHYS_DT * 6);   // filtrerad G (ingen falsk överbelastning p.g.a. brus)
         }
         if (n >= 24) physAcc = 0;
-        if (MODE === 'adv' && !S.crashed && Math.abs(gF) > (currentId === 1 ? 9.5 : 4.2)) crash(`överbelastning (${gF.toFixed(1)} G)`);
         if (!S.crashed) checkBuildingCollision();
         if (!S.crashed && tunnels.length && tunnelHit(S.pos.x, S.pos.y, S.pos.z)) crash('kraschade in i berget vid tunneln');
         S.speed = S.v.length();
@@ -9450,6 +9466,7 @@
         (MODE === 'adv' ? `<span>Kula</span><span class="ball"><i style="left:${ball.toFixed(0)}%"></i></span> <i>vind ${(S.wind.length() * 3.6).toFixed(0)} km/h</i><br>` : '') +
         `<span>Gas</span><b>${(S.throttle * 100).toFixed(0)}%</b>` + (!S.engine ? ' <i style="color:#f87171">MOTOR AV (I)</i>' : ab ? ' <b class="ab">EBK</b>' : '') +
         `<div class="bar"><div style="width:${S.throttle * 100}%"></div></div>` +
+        (MODE === 'adv' && P.gears ? (() => { const gi = S.gearIdx || 0; return `<div class="small">⚙ Växel <b>${gi + 1}/${P.gears.length}</b> · ${gi > 0 ? P.gears[gi - 1] : 0}–${P.gears[gi]} km/h</div>`; })() : '') +
         `<div class="small">Klaff ${(S.flaps * 15).toFixed(0)}° · Ställ ${P.retractable ? (S.gear ? 'Nere' : 'Uppe') : 'Fast'}${S.brake || S.brakeL || S.brakeR ? ' · <b>BROMS</b>' : ''}${S.speedbrake ? ' · <b>LUFTBROMS</b>' : ''}${Math.abs(S.trim) > .01 ? ` · Trim ${(S.trim * 100).toFixed(0)}%` : ''}</div>` +
         `<div class="sep"></div>` +
         `<div class="small">${region} · ${lat.toFixed(1)}°N ${lon.toFixed(1)}°E</div>` +
@@ -9491,6 +9508,8 @@
       if (e.code === 'KeyI' && MODE === 'adv') { S.engine = !S.engine; msg(S.engine ? '🔥 Motor startad' : '⛔ Motor avstängd', 1500); }
       if (e.code === 'KeyY' && MODE === 'adv') { mouseYoke = !mouseYoke; msg(mouseYoke ? '🖱 Musratt PÅ' : '⌨ Musratt AV', 1500); }
       if (e.code === 'KeyX') setMode(MODE === 'adv' ? 'easy' : 'adv');
+      if ((e.key === 'ö' || e.code === 'Semicolon') && MODE === 'adv') shiftGear(1);
+      if ((e.key === 'ä' || e.code === 'Quote') && MODE === 'adv') shiftGear(-1);
       if (e.code === 'KeyL') toggleFree();
       if (e.code === 'KeyU') fireMissile();
       if (e.code === 'KeyP') { if (confirmReset('Byta flygplats? Din nuvarande flygning \u00e5terst\u00e4lls.')) { spawnIdx++; reset(); } }
