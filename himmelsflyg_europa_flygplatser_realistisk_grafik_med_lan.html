@@ -554,18 +554,21 @@
           id: 'stockholm-arlanda',
           icao: 'ESSA',
           name: 'Stockholm Arlanda Nordic Hub',
-          shortName: 'Stockholm Arlanda (Storlek 3)',
-          size: 3,
+          shortName: 'Stockholm Arlanda (Storlek 4)',
+          size: 4,
           x: -140,
           z: -1460,
           elevation: 5.0,
           rotation: 0.08,
-          flattenRadius: 82,
-          blendRadius: 130,
+          flattenRadius: 105,
+          blendRadius: 165,
+          gateSpread: 34,
           runways: [
-            { id: '01L/19R', ox: -8, oz: 0, length: 88, width: 6.5, rot: Math.PI * 0.48 },
-            { id: '08/26', ox: 18, oz: 14, length: 58, width: 5.8, rot: 0.05 }
-          ]
+            { id: '01L/19R', ox: -34, oz: 0, length: 100, width: 7, rot: Math.PI * 0.48 },
+            { id: '01R/19L', ox: 48, oz: 0, length: 100, width: 7, rot: Math.PI * 0.48 }
+          ],
+          hasRealFuelStation: true,
+          serviceLocal: { fuel: { x: -14, z: -66 }, garage: { x: 22, z: -66 } }
         },
         {
           id: 'innsbruck-alpine',
@@ -1034,8 +1037,9 @@
       const apronD = ap.size === 5 ? 96 : ap.size === 4 ? 88 : ap.size === 3 ? 76 : ap.size === 2 ? 60 : 44;
       const apronW = ap.size === 5 ? 118 : ap.size === 4 ? 95 : ap.size === 3 ? 70 : ap.size === 2 ? 48 : 32;
       const count = countBySize[ap.size] || 2;
-      const startX = -((count - 1) * Math.min(15, (apronW - 20) / (count - 1))) / 2;
-      const spacing = count > 1 ? Math.min(15, (apronW - 20) / (count - 1)) : 0;
+      const spread = ap.gateSpread || (apronW - 20);
+      const startX = -((count - 1) * Math.min(15, spread / (count - 1))) / 2;
+      const spacing = count > 1 ? Math.min(15, spread / (count - 1)) : 0;
       const gateZ = apronD * 0.5 - (ap.size === 1 ? 7 : 9);
       const otherAirports = EUROPE_DATA.airports.filter(a => a.id !== ap.id && !a.serviceOnly);
       return Array.from({ length: count }, (_, i) => {
@@ -1998,6 +2002,7 @@
       }
 
       buildAirportStructures(group, ap) {
+        const structStart = group.children.length;
         const glassMat = new THREE.MeshStandardMaterial({
           color: 0x38bdf8,
           emissive: 0x0ea5e9,
@@ -2027,6 +2032,51 @@
           group.add(garage, garageRoof);
           this.addFuelStation(group, 145, 145, 1.45);
           this.addServiceSign(group, 0, 0, 'FUEL  •  GARAGE');
+        } else if (ap.icao === 'ESSA') {
+          // Stockholm Arlanda – utbyggd storlek-4-hubb: huvudterminal med glasfasad
+          // och takskylt, satellitpir, Sky City-torn, två hangarer, bränsleparker,
+          // kontrolltorn och radar.
+          const term = new THREE.Mesh(new THREE.BoxGeometry(46, 7.5, 13), concreteMat);
+          term.position.set(0, 3.75, -15);
+          const termGlass = new THREE.Mesh(new THREE.BoxGeometry(47, 4.6, 13.4), glassMat);
+          termGlass.position.set(0, 4.3, -15);
+          const termRoof = new THREE.Mesh(new THREE.BoxGeometry(48, 1.1, 15), roofMat);
+          termRoof.position.set(0, 8.0, -15);
+          const termSign = new THREE.Mesh(new THREE.BoxGeometry(18, 2.2, 0.5), new THREE.MeshStandardMaterial({ color: 0x1d4ed8, emissive: 0x1e40af, emissiveIntensity: 0.4 }));
+          termSign.position.set(0, 9.7, -9);
+          group.add(term, termGlass, termRoof, termSign);
+
+          const pier = new THREE.Mesh(new THREE.BoxGeometry(28, 4.5, 7), glassMat);
+          pier.position.set(0, 2.4, -24);
+          const pierRoof = new THREE.Mesh(new THREE.BoxGeometry(29, 0.8, 8), roofMat);
+          pierRoof.position.set(0, 5.1, -24);
+          group.add(pier, pierRoof);
+
+          const hotel = new THREE.Mesh(new THREE.BoxGeometry(12, 14, 9), glassMat);
+          hotel.position.set(-16, 7, -2);
+          const hotelRoof = new THREE.Mesh(new THREE.BoxGeometry(13, 0.8, 10), roofMat);
+          hotelRoof.position.set(-16, 14.4, -2);
+          group.add(hotel, hotelRoof);
+
+          const hangar1 = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 13), hangarMat);
+          hangar1.position.set(26, 4, -30);
+          const hangar1Roof = new THREE.Mesh(new THREE.BoxGeometry(15, 0.7, 14), roofMat);
+          hangar1Roof.position.set(26, 8.3, -30);
+          const hangar2 = new THREE.Mesh(new THREE.BoxGeometry(13, 7, 11), hangarMat);
+          hangar2.position.set(26, 3.5, 20);
+          const hangar2Roof = new THREE.Mesh(new THREE.BoxGeometry(14, 0.7, 12), roofMat);
+          hangar2Roof.position.set(26, 7.3, 20);
+          group.add(hangar1, hangar1Roof, hangar2, hangar2Roof);
+
+          const arlTankGeo = new THREE.CylinderGeometry(2.6, 2.6, 5.2, 16);
+          const arlTankA = new THREE.Mesh(arlTankGeo, concreteMat);
+          arlTankA.position.set(28, 2.7, 4);
+          const arlTankB = new THREE.Mesh(arlTankGeo, concreteMat);
+          arlTankB.position.set(28, 2.7, 10);
+          group.add(arlTankA, arlTankB);
+
+          this.addControlTower(group, 28, -4, 16, glassMat, concreteMat);
+          this.addRadarTower(group, -26, 10, 11);
         } else if (ap.size === 5) {
           const termMain = new THREE.Mesh(new THREE.BoxGeometry(58, 7.5, 14), concreteMat);
           termMain.position.set(0, 3.8, -2);
@@ -2143,6 +2193,7 @@
           this.addFuelStation(group, ap.serviceLocal.fuel.x, ap.serviceLocal.fuel.z, 1.0);
           this.addGarageBuilding(group, ap.serviceLocal.garage.x, ap.serviceLocal.garage.z, 1.0);
         }
+        for (let i = structStart; i < group.children.length; i++) group.children[i].traverse(o => { o.userData.struct = true; });
       }
 
       addFuelStation(group, x, z, scale = 1) {
@@ -4261,6 +4312,14 @@
           [-3, -4.5, 9.2, 8.2, 4.4]
         ]
       };
+      // Stockholm Arlanda (ESSA) – egna kolliderare för hubbens byggnader
+      const ESSA_ROWS = [
+        [0, -15, 48, 15, 8.6], [0, -24, 28, 7, 5.1],
+        [-16, -2, 12, 9, 14.5],
+        [26, -30, 14, 13, 8.4], [26, 20, 13, 11, 7.1],
+        [28, 4, 5.2, 5.2, 5.2], [28, 10, 5.2, 5.2, 5.2],
+        towerRow(28, -4, 16), radarRow(-26, 10, 11)
+      ];
       const push = (mx, mz, baseY, w, d, h, rot) => {
         BUILDINGS.push({
           x: mx * K, z: mz * K, hw: w * K / 2, hd: d * K / 2, h: h * K,
@@ -4269,10 +4328,20 @@
         });
       };
       for (const ap of EUROPE_DATA.airports) {
-        const rows = ap.serviceOnly ? [[-145, 145, 44, 32, 16]] : (TABLE[ap.size] || TABLE[1]);
+        const rows = ap.serviceOnly ? [[-145, 145, 44, 32, 16]]
+          : ap.icao === 'ESSA' ? ESSA_ROWS
+            : (TABLE[ap.size] || TABLE[1]);
         const c = Math.cos(ap.rotation), s = Math.sin(ap.rotation);
         for (const [lx, lz, w, d, h] of rows) {
-          push(ap.x + lx * c + lz * s, ap.z - lx * s + lz * c, ap.elevation + 0.08, w, d, h, ap.rotation);
+          const mx = ap.x + lx * c + lz * s, mz = ap.z - lx * s + lz * c;
+          if (pavementBlocked(mx, mz)) continue;
+          let onStrip = false;
+          for (let i = 0; i < 4 && !onStrip; i++) {
+            const ox = (i & 1 ? 1 : -1) * w / 2, oz = (i & 2 ? 1 : -1) * d / 2;
+            onStrip = pavementBlocked(mx + ox * c - oz * s, mz + ox * s + oz * c);
+          }
+          if (onStrip) continue;
+          push(mx, mz, ap.elevation + 0.08, w, d, h, ap.rotation);
         }
       }
       const LM = {
@@ -4282,6 +4351,58 @@
       for (const lm of EUROPE_DATA.landmarks) {
         const [w, d, h] = LM[lm.id] || [12, 12, 14];
         push(lm.x, lm.z, Math.max(1.5, geo.getHeight(lm.x, lm.z)) - 0.5, w, d, h, 0);
+      }
+    }
+
+    // Ligger punkten (kartenheter) på en landningsbana eller taxianslutning?
+    function pavementBlocked(px, pz) {
+      for (const r of geo.runwayStrips) {
+        const dx = px - r.cx, dz = pz - r.cz;
+        const t = dx * r.dx + dz * r.dz, w = -dx * r.dz + dz * r.dx;
+        if (Math.abs(t) <= r.hl + 1.2 && Math.abs(w) <= r.rw.width / 2 + 1.2) return true;
+      }
+      for (const a of geo.airportLocalSurfaces) {
+        const dx = px - a.x, dz = pz - a.z;
+        const lx = dx * a.c + dz * a.s, lz = -dx * a.s + dz * a.c;
+        for (let i = 1; i < a.rects.length; i++) {
+          const rc = a.rects[i];
+          if (Math.abs(lx - rc.x) < rc.hw && Math.abs(lz - rc.z) < rc.hd) return true;
+        }
+      }
+      return false;
+    }
+
+    // Ta bort (göm) byggnader som glitchat fram på banor/taxibanor och
+    // avregistrera deras kolliderare så att man inte kraschar i osynligt.
+    function removeBuildingsOnPavement() {
+      const bb = new THREE.Box3(), v = new THREE.Vector3();
+      world.traverse(o => {
+        if (!o.isMesh || !o.userData || !o.userData.struct || !o.visible) return;
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        o.updateWorldMatrix(true, false);
+        const b = o.geometry.boundingBox;
+        for (let i = 0; i < 8; i++) {
+          v.set(i & 1 ? b.max.x : b.min.x, 0, i & 4 ? b.max.z : b.min.z).applyMatrix4(o.matrixWorld).multiplyScalar(1 / K);
+          if (pavementBlocked(v.x, v.z)) { o.visible = false; return; }
+        }
+      });
+      const cr = window.cityRefs;
+      for (const b of BUILDINGS) {
+        if (!b.alive) continue;
+        const c = Math.cos(b.rot), s = Math.sin(b.rot), hw = b.hw / K, hd = b.hd / K;
+        let blocked = pavementBlocked(b.x / K, b.z / K);
+        for (let i = 0; i < 4 && !blocked; i++) {
+          const lx = (i & 1 ? hw : -hw), lz = (i & 2 ? hd : -hd);
+          blocked = pavementBlocked(b.x / K + lx * c - lz * s, b.z / K + lx * s + lz * c);
+        }
+        if (!blocked) continue;
+        b.alive = false;
+        if (!b.static && cr && cr.cityMeshes && cr.cityMeshes[b.cls]) {
+          cr.cityMeshes[b.cls].setMatrixAt(b.idx, ZERO_M);
+          cr.cityMeshes[b.cls].instanceMatrix.needsUpdate = true;
+          if (b.roof) { const rm = cr.roofMeshes[b.roof[0]]; rm.setMatrixAt(b.roof[1], ZERO_M); rm.instanceMatrix.needsUpdate = true; }
+          if (b.ant !== undefined) { cr.antennaMesh.setMatrixAt(b.ant, ZERO_M); cr.antennaMesh.instanceMatrix.needsUpdate = true; }
+        }
       }
     }
 
@@ -7693,6 +7814,7 @@
       await prog(85, 'Bygger 24 storstäder, landmärken, skogar & moln…');
       cities = new CitiesAndLandmarks(world, geo); cities.buildAll(); buildClouds();
       registerWorldColliders();
+      removeBuildingsOnPavement();
       minimap = new MinimapHUD($('minimap'), geo, (x, z) => {
         if (free.on) toggleFree();
         if (S.crashed) { clearWreck(); clearCrashFx(); S.crashed = false; plane.visible = true; $('crashrep').style.display = 'none'; }
@@ -8173,6 +8295,10 @@
   }
 
   function openModal(type) {
+    if (type === 'fuel' && (!state.activeZone || state.activeZone.type !== 'fuel')) {
+      toast('⛔ Kör till en tankstation för att tanka!');
+      return;
+    }
     const modal = document.getElementById('fs-modal');
     const mod = getModifiers();
     const pType = state.planeType;
@@ -8222,6 +8348,7 @@
       modal.innerHTML = `
         <div class="fs-row" style="margin-top:0"><strong>⛽ Tankstation ($2 / liter)</strong><button id="fs-close" style="background:#dc2626">Stäng</button></div>
         <p>${mod.planeName}: <strong>${Math.round(cur).toLocaleString()} / ${mod.maxFuel.toLocaleString()} L</strong></p>
+        <p style="font-size:11px;color:#93c5fd;margin:2px 0">Tankning fungerar bara när planet står på en tankstation-zon (⚠ vid flygplatsen eller fristående tankstationer på kartan).</p>
         <div class="fs-row">
           <button data-liters="10">+10 L ($20)</button>
           <button data-liters="100">+100 L ($200)</button>
@@ -8349,6 +8476,7 @@
   }
 
   function refuel(liters) {
+    if (!state.activeZone || state.activeZone.type !== 'fuel') return toast('⛔ Du måste stå vid en tankstation för att tanka!');
     const mod = getModifiers();
     const space = Math.max(0, mod.maxFuel - state.fuel[state.planeType]);
     const canAfford = Math.floor(state.money / FUEL_PRICE_PER_LITER);
