@@ -384,7 +384,7 @@
   <div id="ai"><div class="sky"></div><div class="wing"></div></div>
   <div id="help" class="panel">
     <b>Styr:</b> W/S nos · A/D roll · Q/E sidroder · ↑/↓ gasa/bromsa (även Shift/Z) · [ ] trim · F klaffar · G ställ · B broms · V luftbroms<br>
-    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · M/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · Karta: klick = AutoFlight, dubbelklick = teleport<br>
+    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
     <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
   </div>
   <div id="touch"><button id="tFire">🔥</button><button id="tUp">⛽+</button><button id="tDn">⛽−</button></div>
@@ -2896,6 +2896,33 @@
       }
     }
 
+    // Rutor på minimapen: grön streckad linje till passagerarresmålet
+    // (när man fraktar) + orange linje för den egna routen från stor kartan (M).
+    function drawMiniRoutes(ctx) {
+      const fs = window.__HF_FS_STATE;
+      if (!fs) return;
+      const pr = fs.passengerRoute ? fs.passengerRoute() : null;
+      if (pr) {
+        const a = minimap.worldToCanvas(S.pos.x / K, S.pos.z / K);
+        const b = minimap.worldToCanvas(pr.tx, pr.tz);
+        ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.8; ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(a.cx, a.cy); ctx.lineTo(b.cx, b.cy); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.arc(b.cx, b.cy, 4, 0, Math.PI * 2); ctx.stroke();
+      }
+      const route = fs.customRoute ? fs.customRoute() : null;
+      if (route && route.length) {
+        const s0 = minimap.worldToCanvas(S.pos.x / K, S.pos.z / K);
+        ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 1.6; ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(s0.cx, s0.cy);
+        for (const w of route) { const p = minimap.worldToCanvas(w.x, w.z); ctx.lineTo(p.cx, p.cy); }
+        ctx.stroke();
+        ctx.fillStyle = '#fb923c';
+        for (const w of route) { const p = minimap.worldToCanvas(w.x, w.z); ctx.fillRect(p.cx - 1.5, p.cy - 1.5, 3, 3); }
+      }
+    }
+
     // ============================================================================
     // HJÄLPFUNKTION FÖR DETALJERADE HJUL & FLYGVAPENMÄRKEN
     // ============================================================================
@@ -4370,6 +4397,50 @@
         }
       }
       return false;
+    }
+
+    // Högupplöst basbild av hela Europa för fullskärmskartan (M).
+    // Ritad med samma biomefärger som minimapen men i 840×588.
+    function buildBigMapBase() {
+      const w = 840, h = 588;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      const imgData = ctx.createImageData(w, h);
+      const data = imgData.data;
+      for (let py = 0; py < h; py++) {
+        for (let px = 0; px < w; px++) {
+          const x = ((px + 0.5) / w - 0.5) * WORLD_CONFIG.WIDTH;
+          const z = ((py + 0.5) / h - 0.5) * WORLD_CONFIG.DEPTH;
+          const height = geo.getHeight(x, z);
+          const col = geo.getBiomeColor(x, z, height);
+          const idx = (py * w + px) * 4;
+          data[idx] = Math.floor(col.r * 255);
+          data[idx + 1] = Math.floor(col.g * 255);
+          data[idx + 2] = Math.floor(col.b * 255);
+          data[idx + 3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      ctx.strokeStyle = 'rgba(251, 146, 60, 0.8)';
+      ctx.lineWidth = 1.5;
+      for (const hw of EUROPE_DATA.highways) {
+        ctx.beginPath();
+        hw.points.forEach(([px, pz], i) => {
+          const cx = ((px + WORLD_CONFIG.WIDTH * 0.5) / WORLD_CONFIG.WIDTH) * w;
+          const cy = ((pz + WORLD_CONFIG.DEPTH * 0.5) / WORLD_CONFIG.DEPTH) * h;
+          if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+        });
+        ctx.stroke();
+      }
+      for (const ap of EUROPE_DATA.airports) {
+        const cx = ((ap.x + WORLD_CONFIG.WIDTH * 0.5) / WORLD_CONFIG.WIDTH) * w;
+        const cy = ((ap.z + WORLD_CONFIG.DEPTH * 0.5) / WORLD_CONFIG.DEPTH) * h;
+        ctx.fillStyle = ap.serviceOnly ? '#cbd5e1' : '#fbbf24';
+        ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(cx, cy, 2.5 + ap.size * 0.6, 0, Math.PI * 2);
+        ctx.fill(); ctx.stroke();
+      }
+      window.__HF_BIGMAP_BASE = c;
     }
 
     // Ta bort (göm) byggnader som glitchat fram på banor/taxibanor och
@@ -7728,6 +7799,7 @@
       if (minimap && minimap.baseImage) {
         const ctx = minimap.ctx, { cx, cy } = minimap.worldToCanvas(S.pos.x / K, S.pos.z / K);
         ctx.putImageData(minimap.baseImage, 0, 0);
+        drawMiniRoutes(ctx);
         ctx.save(); ctx.translate(cx, cy); ctx.rotate(-e.y);
         ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#06101c'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath();
@@ -7757,7 +7829,7 @@
       if (e.code === 'KeyY' && MODE === 'adv') { mouseYoke = !mouseYoke; msg(mouseYoke ? '🖱 Musratt PÅ' : '⌨ Musratt AV', 1500); }
       if (e.code === 'KeyX') setMode(MODE === 'adv' ? 'easy' : 'adv');
       if (e.code === 'KeyL') toggleFree();
-      if (e.code === 'KeyM') fireMissile();
+      if (e.code === 'KeyU') fireMissile();
       if (e.code === 'KeyP') { spawnIdx++; reset(); }
       if (e.code === 'KeyN') toggleAuto();
       if (e.code === 'KeyK') setStyle(planeStyles[currentId] === 'hangar' ? 'std' : 'hangar');
@@ -7815,6 +7887,8 @@
       cities = new CitiesAndLandmarks(world, geo); cities.buildAll(); buildClouds();
       registerWorldColliders();
       removeBuildingsOnPavement();
+      await prog(93, 'Ritar stor Europa-karta (tangent M)…');
+      buildBigMapBase();
       minimap = new MinimapHUD($('minimap'), geo, (x, z) => {
         if (free.on) toggleFree();
         if (S.crashed) { clearWreck(); clearCrashFx(); S.crashed = false; plane.visible = true; $('crashrep').style.display = 'none'; }
@@ -7985,7 +8059,13 @@
         runways: ap.runways.map(rw => ({ id: rw.id, length: rw.length, width: rw.width, rot: rw.rot }))
       })),
       switchPlane: type => selectAircraft(type === 'boeing' ? 3 : type === 'gripen' ? 1 : 2),
-      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : null
+      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : null,
+      worldSize: { w: WORLD_CONFIG.WIDTH, h: WORLD_CONFIG.DEPTH },
+      getHeading: () => {
+        if (!S || !S.q) return 0;
+        _e.setFromQuaternion(S.q, 'YXZ');
+        return _e.y;
+      }
     };
 </script>
 <script>
@@ -8098,7 +8178,8 @@
       usedAutoland: false
     },
     activeZone: null,
-    insideAirport: null
+    insideAirport: null,
+    route: []
   };
 
   // =========================================================
@@ -8215,6 +8296,29 @@
       #fs-clean-btn:hover { background: rgba(30, 41, 59, 0.95); }
       body.fs-clean #selector, body.fs-clean #help, body.fs-clean #fs-hud-main,
       body.fs-clean #fs-banner, body.fs-clean .fs-modal { display: none !important; }
+
+    #fs-bigmap {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 90000;
+      background: rgba(2, 6, 23, 0.96);
+      flex-direction: column;
+    }
+    #fs-bigmap-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      color: #e2e8f0;
+      font-size: 13px;
+      flex-wrap: wrap;
+    }
+    #fs-bigmap-bar .fs-bigmap-hint { color: #94a3b8; font-size: 11px; flex: 1; min-width: 240px; }
+    #fs-bigmap-bar button { background: #334155; color: #fff; border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: 12px; }
+    #fs-bigmap-bar button:hover { background: #475569; }
+    #fs-route-clear { background: #b45309 !important; }
+    #fs-bigmap-canvas { flex: 1; width: calc(100% - 16px); height: calc(100% - 46px); margin: 0 8px 8px; border-radius: 8px; cursor: crosshair; }
       body.fs-clean #fs-clean-btn { opacity: 0.45; }
       #fs-abort { display: none; background: #dc2626 !important; }
       #selector button { font-size: 11px; padding: 4px 8px; }
@@ -8281,6 +8385,187 @@
   }
   cleanBtn.onclick = toggleCleanMode;
   addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat) toggleCleanMode(); });
+
+  // =========================================================
+  // 3.5 FULLSKÄRMSKARTA (M): zoom, flygplatsnamn, egen route.
+  // Här gäller inte AutoFlight/teleport – enkeltklick lägger
+  // istället ut en routepunkt som visas på både denna karta
+  // och minimapen. M igen (eller Esc) stänger.
+  // =========================================================
+  window.__HF_FS_STATE = {
+    customRoute: () => state.route,
+    passengerRoute: () => {
+      if (!state.passengers.count || !state.passengers.destAirportId) return null;
+      const ap = AIRPORTS.find(a => a.id === state.passengers.destAirportId);
+      return ap ? { tx: ap.center.x, tz: ap.center.z, name: ap.name } : null;
+    }
+  };
+
+  const bigmapEl = document.createElement('div');
+  bigmapEl.id = 'fs-bigmap';
+  bigmapEl.innerHTML = `
+    <div id="fs-bigmap-bar">
+      <strong>🗺 Europakarta</strong>
+      <span class="fs-bigmap-hint">Hjul: zooma · Dra: flytta · Enkeltklick: lägg till routepunkt (snappas till flygplats i närheten) · M/Esc: stäng</span>
+      <button id="fs-route-clear">Rensa route</button>
+      <button id="fs-bigmap-close">Stäng (M)</button>
+    </div>
+    <canvas id="fs-bigmap-canvas"></canvas>
+  `;
+  document.body.appendChild(bigmapEl);
+  const bmCanvas = document.getElementById('fs-bigmap-canvas');
+  const bmCtx = bmCanvas.getContext('2d');
+  const BM = { open: false, cx: 0, cz: 0, scale: 0.2, min: 0.1, max: 5, init: false };
+  let bmDrag = null, bmMoved = false, bmTimer = null;
+
+  function bmW2C(x, z) {
+    return { cx: (x - BM.cx) * BM.scale + bmCanvas.width / 2, cy: (z - BM.cz) * BM.scale + bmCanvas.height / 2 };
+  }
+  function bmC2W(cx, cy) {
+    return { x: (cx - bmCanvas.width / 2) / BM.scale + BM.cx, z: (cy - bmCanvas.height / 2) / BM.scale + BM.cz };
+  }
+  function bmClamp() {
+    const W = GAME_BRIDGE.worldSize.w, H = GAME_BRIDGE.worldSize.h;
+    BM.cx = Math.max(-W / 2, Math.min(W / 2, BM.cx));
+    BM.cz = Math.max(-H / 2, Math.min(H / 2, BM.cz));
+  }
+  function bmFitWorld() {
+    const W = GAME_BRIDGE.worldSize.w, H = GAME_BRIDGE.worldSize.h;
+    BM.scale = Math.max(BM.min, Math.min(bmCanvas.width / W, bmCanvas.height / H) * 0.98);
+    BM.cx = 0; BM.cz = 0;
+  }
+  function bmPlane() {
+    const t = detectPlayerTelemetry();
+    return (t && t.x !== undefined) ? { x: t.x, z: t.z } : null;
+  }
+  function addRoutePoint(x, z) {
+    let px = x, pz = z, snapped = null, best = 28;
+    for (const ap of AIRPORTS) {
+      const d = Math.hypot(x - ap.center.x, z - ap.center.z);
+      if (d < best) { best = d; px = ap.center.x; pz = ap.center.z; snapped = ap; }
+    }
+    state.route.push({ x: px, z: pz });
+    toast(snapped ? `Routepunkt ${state.route.length}: ${snapped.name}` : `Routepunkt ${state.route.length} tillagd`);
+    renderBigMap();
+  }
+  function renderBigMap() {
+    if (!BM.open) return;
+    const ctx = bmCtx, cw = bmCanvas.width, ch = bmCanvas.height;
+    const W = GAME_BRIDGE.worldSize.w, H = GAME_BRIDGE.worldSize.h;
+    ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, cw, ch);
+    const base = window.__HF_BIGMAP_BASE;
+    if (base) {
+      const tl = bmW2C(-W / 2, -H / 2);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(base, tl.cx, tl.cy, W * BM.scale, H * BM.scale);
+    }
+    const plane = bmPlane();
+    const fsState = window.__HF_FS_STATE;
+
+    const pr = fsState.passengerRoute();
+    if (pr && plane) {
+      const a = bmW2C(plane.x, plane.z), b = bmW2C(pr.tx, pr.tz);
+      ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 3; ctx.setLineDash([9, 6]);
+      ctx.beginPath(); ctx.moveTo(a.cx, a.cy); ctx.lineTo(b.cx, b.cy); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(b.cx, b.cy, 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#4ade80'; ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
+      ctx.fillText('🧳 ' + pr.name, b.cx, b.cy - 13);
+    }
+
+    const route = state.route;
+    if (route.length) {
+      const start = plane || route[0];
+      ctx.strokeStyle = '#fb923c'; ctx.lineWidth = 2.5; ctx.setLineDash([]);
+      ctx.beginPath();
+      const s0 = bmW2C(start.x, start.z);
+      ctx.moveTo(s0.cx, s0.cy);
+      for (const w of route) { const p = bmW2C(w.x, w.z); ctx.lineTo(p.cx, p.cy); }
+      ctx.stroke();
+      route.forEach((w, i) => {
+        const p = bmW2C(w.x, w.z);
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath(); ctx.arc(p.cx, p.cy, 5.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#0f172a'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText(String(i + 1), p.cx, p.cy + 3.5);
+      });
+    }
+
+    for (const ap of AIRPORTS) {
+      const p = bmW2C(ap.center.x, ap.center.z);
+      const r = Math.max(3, ap.serviceOnly ? 3.5 : 2 + ap.size * (0.8 + BM.scale * 0.45));
+      ctx.fillStyle = ap.serviceOnly ? '#cbd5e1' : '#fbbf24';
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(p.cx, p.cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+      ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'center';
+      ctx.strokeText(ap.name, p.cx, p.cy - r - 5);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText(ap.name, p.cx, p.cy - r - 5);
+    }
+
+    if (plane) {
+      const p = bmW2C(plane.x, plane.z);
+      const yaw = GAME_BRIDGE.getHeading ? GAME_BRIDGE.getHeading() : 0;
+      ctx.save(); ctx.translate(p.cx, p.cy); ctx.rotate(-yaw);
+      ctx.fillStyle = '#38bdf8'; ctx.strokeStyle = '#06101c'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 9); ctx.lineTo(0, 5); ctx.lineTo(-7, 9); ctx.closePath();
+      ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.85)'; ctx.font = '11px system-ui'; ctx.textAlign = 'left';
+    ctx.fillText(`Zoom ${BM.scale.toFixed(2)}× · ${route.length} routepunkter`, 10, ch - 10);
+  }
+  function toggleBigMap(force) {
+    const want = force !== undefined ? force : !BM.open;
+    BM.open = want;
+    bigmapEl.style.display = want ? 'flex' : 'none';
+    if (want) {
+      bmCanvas.width = bmCanvas.clientWidth || innerWidth - 24;
+      bmCanvas.height = bmCanvas.clientHeight || innerHeight - 60;
+      if (!BM.init) { BM.init = true; bmFitWorld(); }
+      renderBigMap();
+    }
+  }
+  document.getElementById('fs-route-clear').onclick = () => { state.route = []; renderBigMap(); toast('Route rensad'); };
+  document.getElementById('fs-bigmap-close').onclick = () => toggleBigMap(false);
+  addEventListener('keydown', e => {
+    if (e.code === 'KeyM' && !e.repeat) toggleBigMap();
+    if (e.code === 'Escape' && BM.open) toggleBigMap(false);
+  });
+  addEventListener('resize', () => { if (BM.open) { bmCanvas.width = bmCanvas.clientWidth || innerWidth - 24; bmCanvas.height = bmCanvas.clientHeight || innerHeight - 60; renderBigMap(); } });
+  const bmPos = e => {
+    const rect = bmCanvas.getBoundingClientRect();
+    return bmC2W((e.clientX - rect.left) * (bmCanvas.width / rect.width), (e.clientY - rect.top) * (bmCanvas.height / rect.height));
+  };
+  bmCanvas.addEventListener('mousedown', e => { bmDrag = { x: e.clientX, y: e.clientY, cx: BM.cx, cz: BM.cz }; bmMoved = false; });
+  addEventListener('mousemove', e => {
+    if (!bmDrag || !BM.open) return;
+    const dx = e.clientX - bmDrag.x, dy = e.clientY - bmDrag.y;
+    if (Math.hypot(dx, dy) > 4) bmMoved = true;
+    if (bmMoved) {
+      BM.cx = bmDrag.cx - dx / BM.scale;
+      BM.cz = bmDrag.cz - dy / BM.scale;
+      bmClamp(); renderBigMap();
+    }
+  });
+  addEventListener('mouseup', () => { bmDrag = null; });
+  bmCanvas.addEventListener('click', e => {
+    if (bmMoved || bmTimer) return;
+    const w0 = bmPos(e);
+    bmTimer = setTimeout(() => { bmTimer = null; addRoutePoint(w0.x, w0.z); }, 240);
+  });
+  bmCanvas.addEventListener('dblclick', () => { if (bmTimer) { clearTimeout(bmTimer); bmTimer = null; } });
+  bmCanvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const before = bmPos(e);
+    BM.scale = Math.min(BM.max, Math.max(BM.min, BM.scale * (e.deltaY < 0 ? 1.25 : 0.8)));
+    const after = bmPos(e);
+    BM.cx += before.x - after.x;
+    BM.cz += before.z - after.z;
+    bmClamp(); renderBigMap();
+  }, { passive: false });
 
   function toast(msg) {
     const el = document.getElementById('fs-toast');
@@ -8689,6 +8974,7 @@
     last = now;
     syncPlaneFromGame();
     update(dt);
+    if (BM.open && !bmDrag) renderBigMap();
     if (now - lastSave > 3000) {
       lastSave = now;
       saveState();
