@@ -5750,7 +5750,7 @@
       const c = gaugeCtx, e = new THREE.Euler().setFromQuaternion(S.q, 'YXZ');
       c.fillStyle = '#111827'; c.fillRect(0, 0, 1024, 256);
       if (currentId === 3) { const hd = ((-e.y * 180 / Math.PI) % 360 + 360) % 360; drawPFD(c, e, S.speed * 3.6, hd); gaugeTex.needsUpdate = true; return; }
-      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 ? 1500 : 1200;
+      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 ? 2000 : 1200;
       const xs = [100, 280, 460, 640, 820], y = 120, r = 82;
       gauge(c, xs[0], y, r, 'km/h'); ticks(c, xs[0], y, r, 12);
       c.fillStyle = '#fff'; c.font = '700 22px ui-monospace'; c.fillText(kmh.toFixed(0), xs[0], y - 28);
@@ -8627,7 +8627,7 @@
       if (!S || !P || !P.gears || S.crashed) return;
       const cur = S.gearIdx || 0, n = MathUtils.clamp(cur + d, 0, P.gears.length - 1);
       if (n === cur) { msg(d > 0 ? '⚙ Redan i högsta växeln' : '⚙ Redan i lägsta växeln', 1200); return; }
-      S.gearIdx = n;
+      S.gearIdx = n; S.gearI = 0;
       const lo = n > 0 ? P.gears[n - 1] : 0;
       msg(`⚙ Växel ${n + 1}/${P.gears.length} · ${lo}–${P.gears[n]} km/h`, 1600);
     }
@@ -8651,7 +8651,7 @@
       S = {
         pos: start, q: new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0, 'YXZ')),
         v: new THREE.Vector3(), w: new THREE.Vector3(), speed: 0, throttle: 0, flaps: 0, gear: true, gearAnim: 1,
-        brake: false, ci: { p: 0, r: 0, y: 0 }, crashed: false, onGround: true, score: 0, kills: 0, gearIdx: 0,
+        brake: false, ci: { p: 0, r: 0, y: 0 }, crashed: false, onGround: true, score: 0, kills: 0, gearIdx: 0, gearI: 0, autoGearUp: false,
         t0: performance.now(), camMode: S ? S.camMode : 0, crashT: 0, trim: 0, engine: MODE !== 'adv', dropDir: Math.random() < .5 ? -1 : 1, brakeL: false, brakeR: false,
         wind: MODE === 'adv' ? new THREE.Vector3((Math.random() - .5) * 10, 0, (Math.random() - .5) * 10) : new THREE.Vector3(), gust: new THREE.Vector3()
       };
@@ -8707,12 +8707,13 @@
         const gset = P.gears, gIdx = Math.min(S.gearIdx, gset.length - 1);
         const gLo = gIdx > 0 ? gset[gIdx - 1] / 3.6 : 0, gHi = gset[gIdx] / 3.6;
         const tgt = Math.max(Math.max(0, S.throttle) * gHi, Math.min(gLo, vf));
-        thrEff = MathUtils.clamp((tgt - vf) * .8, 0, 1);
+        S.gearI = MathUtils.clamp((S.gearI || 0) + (tgt - vf) * dt * .25, 0, .3);
+        thrEff = MathUtils.clamp((tgt - vf) * .8 + S.gearI, 0, 1);
       }
       const upgradedVMax = P.vMax * (flightMods ? flightMods.topSpeedMultiplier : 1);
       if (spec.jet) thrust = thrEff * P.maxThrust * (1 - spec.thrustDecay * Math.min(1.2, Math.max(vf, 0) / upgradedVMax));
       else thrust = thrEff * P.maxThrust * Math.max(0, 1 - Math.max(vf, 0) / (upgradedVMax * 1.1));
-      if (currentId === 1 && thrEff > .9) thrust *= 1.35;
+      if (currentId === 1 && (thrEff > .9 || (advGear && S.gearIdx >= P.gears.length - 1 && S.throttle > .9))) thrust *= 1.35;
       if (flightMods) thrust *= flightMods.accelMultiplier;
       if (!S.engine || (flightMods && !flightMods.hasFuel)) thrust = 0;
       F.addScaledVector(fwd, thrust * Math.pow(rho / 1.225, .7));
@@ -8757,6 +8758,11 @@
       } else if (S.pos.y > floor + .3) S.onGround = false;
 
       S.v.addScaledVector(F, dt / M);
+      if (advGear) {
+        const vcap = P.gears[Math.min(S.gearIdx, P.gears.length - 1)] / 3.6;
+        const vfCap = S.v.dot(fwd);
+        if (vfCap > vcap) S.v.addScaledVector(fwd, vcap - vfCap);
+      }
       S.pos.addScaledVector(S.v, dt);
       A.G = F.dot(up) / (M * G) + up.y;
 
@@ -9329,6 +9335,10 @@
         gunCool = Math.max(0, gunCool - dt);
         if (keys.Space || fireHold || touch.fire) fireGun();
 
+        if (!S.autoGearUp && P.retractable && S.gear && !S.onGround && !S.auto && hasLiftedOff && S.speed * 3.6 > 250 && (A.gi ? A.gi.h : 0) + 25 < S.pos.y - P.gearHeight) {
+          S.autoGearUp = true; S.gear = false;
+          msg('⚙ Landningsstället infälls automatiskt · G fäller ut det igen', 2400);
+        }
         S.gearAnim += ((S.gear ? 1 : 0) - S.gearAnim) * Math.min(1, dt * 2.5);
         if (P.gearGroup) {
           P.gearGroup.visible = S.gearAnim > 0.04;
@@ -9508,8 +9518,8 @@
       if (e.code === 'KeyI' && MODE === 'adv') { S.engine = !S.engine; msg(S.engine ? '🔥 Motor startad' : '⛔ Motor avstängd', 1500); }
       if (e.code === 'KeyY' && MODE === 'adv') { mouseYoke = !mouseYoke; msg(mouseYoke ? '🖱 Musratt PÅ' : '⌨ Musratt AV', 1500); }
       if (e.code === 'KeyX') setMode(MODE === 'adv' ? 'easy' : 'adv');
-      if ((e.key === 'ö' || e.code === 'Semicolon') && MODE === 'adv') shiftGear(1);
-      if ((e.key === 'ä' || e.code === 'Quote') && MODE === 'adv') shiftGear(-1);
+      if ((e.key === 'ö' || e.key === 'Ö' || e.code === 'Semicolon') && MODE === 'adv') shiftGear(1);
+      if ((e.key === 'ä' || e.key === 'Ä' || e.code === 'Quote') && MODE === 'adv') shiftGear(-1);
       if (e.code === 'KeyL') toggleFree();
       if (e.code === 'KeyU') fireMissile();
       if (e.code === 'KeyP') { if (confirmReset('Byta flygplats? Din nuvarande flygning \u00e5terst\u00e4lls.')) { spawnIdx++; reset(); } }
