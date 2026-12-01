@@ -8632,7 +8632,7 @@
       msg(`⚙ Växel ${n + 1}/${P.gears.length} · ${lo}–${P.gears[n]} km/h`, 1600);
     }
 
-    let refuelTruck = null, refuelTanker = null;
+    let refuelTruck = null, airRefuel = null;
     const _rvOff = new THREE.Vector3(), _rvEul = new THREE.Euler();
 
     function buildRefuelTruck() {
@@ -8656,35 +8656,85 @@
       return g;
     }
 
-    function buildTankerJet() {
-      const g = new THREE.Group();
-      const white = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: .4, metalness: .3 });
-      const gray = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: .5, metalness: .35 });
-      const fus = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 42, 16), white);
-      fus.rotation.x = Math.PI / 2; g.add(fus);
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(3, 14, 10), white);
-      nose.position.z = -21; g.add(nose);
-      const tail = new THREE.Mesh(new THREE.ConeGeometry(3, 7, 14), white);
-      tail.rotation.x = -Math.PI / 2; tail.position.z = 24.5; g.add(tail);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(52, .7, 7), gray);
-      wing.position.set(0, 1.8, 2); g.add(wing);
-      const stab = new THREE.Mesh(new THREE.BoxGeometry(20, .6, 4), gray);
-      stab.position.set(0, 1.8, 22); g.add(stab);
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(.7, 9, 6), gray);
-      fin.position.set(0, 5, 23); g.add(fin);
-      [-14, 14].forEach(x => {
-        const eng = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.7, 5.5, 12), gray);
-        eng.rotation.x = Math.PI / 2; eng.position.set(x, -1.6, 1); g.add(eng);
+    function buildSwafDecal(kind) {
+      const c = document.createElement('canvas');
+      c.width = kind === 'fin' ? 128 : 512;
+      c.height = 256;
+      const x = c.getContext('2d');
+      if (kind === 'fin') {
+        x.fillStyle = '#2c5aa0'; x.fillRect(0, 0, 128, 256);
+        x.fillStyle = '#ffcd00';
+        x.fillRect(36, 0, 26, 256); x.fillRect(0, 118, 128, 26);
+      } else {
+        x.fillStyle = '#ffcd00';
+        x.beginPath(); x.arc(92, 128, 88, 0, Math.PI * 2); x.fill();
+        x.fillStyle = '#2c5aa0';
+        x.beginPath(); x.arc(92, 128, 74, 0, Math.PI * 2); x.fill();
+        x.fillStyle = '#ffcd00';
+        [[92, 82], [58, 150], [126, 150]].forEach(pt => { x.beginPath(); x.arc(pt[0], pt[1], 17, 0, Math.PI * 2); x.fill(); });
+        x.fillStyle = '#e8edf4'; x.font = 'bold 46px sans-serif'; x.textAlign = 'left'; x.textBaseline = 'middle';
+        x.fillText('SWEDISH AIR FORCE', 200, 100);
+        x.font = 'bold 36px sans-serif'; x.fillStyle = '#aab6c6';
+        x.fillText('F 17 KALMAR · TANKER 870', 200, 158);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
+    }
+
+    function buildTankerBoeing() {
+      const g = buildBoeing();
+      g.traverse(o => {
+        if (o.isMesh && o.material && o.material.color && !o.material.transparent) {
+          o.material = o.material.clone();
+          o.material.color.setHex(0x99a2ac);
+        }
       });
-      const hose = new THREE.Mesh(new THREE.CylinderGeometry(.14, .14, 12, 6), new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
-      hose.rotation.x = Math.PI / 2 - .4; hose.position.set(0, -3.2, -24); g.add(hose);
-      g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      if (g.userData.gearGroup) g.userData.gearGroup.visible = false;
+      const decal = buildSwafDecal('side');
+      [[1.95, Math.PI / 2], [-1.95, -Math.PI / 2]].forEach(sd => {
+        const d = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.6), decal);
+        d.position.set(sd[0], 0.1, -1.5); d.rotation.y = sd[1]; g.add(d);
+      });
+      const fd = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.2), buildSwafDecal('fin'));
+      fd.position.set(0.15, 4.4, 10.6); g.add(fd);
+      const boom = new THREE.Mesh(new THREE.CylinderGeometry(.18, .3, 11, 8), new THREE.MeshStandardMaterial({ color: 0x374151, roughness: .5 }));
+      boom.rotation.x = Math.PI / 2 - .35; boom.position.set(0, -3.4, 20); g.add(boom);
+      g.traverse(o => { if (o.isMesh) o.castShadow = false; });
       return g;
+    }
+
+    function airRefuelEnd(m) {
+      const r = airRefuel;
+      if (!r) return;
+      airRefuel = null;
+      scene.remove(r.mesh);
+      if (m) msg(m, 3200);
+    }
+
+    function startAirRefuel(liters) {
+      if (!S || S.crashed) return 'nogame';
+      if (S.onGround) return 'ground';
+      if (airRefuel) return 'busy';
+      liters = Math.max(10, Math.floor(liters || 100));
+      const mesh = buildTankerBoeing();
+      _rvOff.set(0, 11, -27).applyQuaternion(S.q);
+      mesh.position.copy(S.pos).add(_rvOff);
+      mesh.quaternion.copy(S.q);
+      scene.add(mesh);
+      const dur = 2 + 8 * Math.min(1, liters / 3400);
+      airRefuel = {
+        mesh, vel: S.v.clone(), liters, delivered: 0, price: 4,
+        dur, rate: liters / dur, connected: true, t: 0,
+        contact: new THREE.Vector3().copy(S.pos)
+      };
+      msg('🛢 Lufttankning: håll position bakom tankerjetten i ~' + Math.round(dur) + ' s!', 3600);
+      return 'ok';
     }
 
     function removeRefuelVisuals() {
       if (refuelTruck) { scene.remove(refuelTruck.mesh); refuelTruck = null; }
-      if (refuelTanker) { scene.remove(refuelTanker.mesh); refuelTanker = null; }
+      if (airRefuel) { scene.remove(airRefuel.mesh); airRefuel = null; }
     }
 
     function showRefuelVisual(kind) {
@@ -8700,14 +8750,6 @@
         mesh.rotation.y = _rvEul.y;
         scene.add(mesh);
         refuelTruck = { mesh, t: 25 };
-      } else if (kind === 'tanker') {
-        if (refuelTanker) scene.remove(refuelTanker.mesh);
-        const mesh = buildTankerJet();
-        _rvOff.set(0, 16, 55).applyQuaternion(S.q);
-        mesh.position.copy(S.pos).add(_rvOff);
-        mesh.quaternion.copy(S.q);
-        scene.add(mesh);
-        refuelTanker = { mesh, t: 30 };
       }
     }
 
@@ -9419,17 +9461,27 @@
           msg('⚙ Landningsstället infälls automatiskt · G fäller ut det igen', 2400);
         }
         S.gearAnim += ((S.gear ? 1 : 0) - S.gearAnim) * Math.min(1, dt * 2.5);
-        if (refuelTanker) {
-          refuelTanker.t -= dt;
-          _rvOff.set(0, 16, 55).applyQuaternion(S.q);
-          refuelTanker.mesh.position.copy(S.pos).add(_rvOff);
-          refuelTanker.mesh.quaternion.copy(S.q);
-          refuelTanker.mesh.rotateZ(Math.sin(performance.now() * .0006) * .04);
-          if (refuelTanker.t <= 0 || S.crashed) { scene.remove(refuelTanker.mesh); refuelTanker = null; }
-        }
         if (refuelTruck) {
           refuelTruck.t -= dt;
           if (refuelTruck.t <= 0) { scene.remove(refuelTruck.mesh); refuelTruck = null; }
+        }
+        if (airRefuel) {
+          const r = airRefuel;
+          r.t += dt;
+          r.mesh.position.addScaledVector(r.vel, dt);
+          _rvOff.set(0, -11, 27).applyQuaternion(r.mesh.quaternion);
+          r.contact.copy(r.mesh.position).add(_rvOff);
+          const d = S.pos.distanceTo(r.contact);
+          const fs = window.FlightSystems;
+          if (r.connected && d > 45) airRefuelEnd('❌ Lufttankningen bröts – du kom för långt från tankerjetten!');
+          else if (r.connected) {
+            const want = Math.min(r.rate * dt, r.liters - r.delivered);
+            const got = fs && fs.airRefuelTick ? fs.airRefuelTick(want, r.price) : 0;
+            r.delivered += got;
+            if (got <= 0 && want > 0) airRefuelEnd('⚠️ Lufttankning stoppad – tanken är full eller pengarna slut.');
+            else if (r.delivered >= r.liters - .01) airRefuelEnd('✅ Lufttankning klar: ' + Math.round(r.delivered).toLocaleString() + ' L');
+          } else if (r.t > 45) airRefuelEnd('❌ Ingen anslutning – lufttankning avbruten.');
+          if (airRefuel && r.t > 120) airRefuelEnd('❌ Lufttankning avbröts (tidsgräns).');
         }
         if (P.gearGroup) {
           P.gearGroup.visible = S.gearAnim > 0.04;
@@ -9821,6 +9873,7 @@
         onGround: S.onGround
       } : {},
       refuelVisual: kind => showRefuelVisual(kind),
+      startAirRefuel: liters => startAirRefuel(liters),
       getAirports: () => EUROPE_DATA.airports.map(ap => ({
         id: ap.id,
         name: ap.name,
@@ -10423,7 +10476,7 @@
       const rows = [];
       if (rm.atStation) rows.push({ mode: 'station', label: '⛽ Tankstation', price: 2 });
       if (gripen && rm.atAirportGround) rows.push({ mode: 'truck', label: '🚚 Tankbil (flygplats)', price: 3 });
-      if (gripen && rm.inAir) rows.push({ mode: 'tanker', label: '✈️ Tankerjet (i luften)', price: 4 });
+      if (gripen && rm.inAir) rows.push({ mode: 'tanker', label: '✈️ Tankerjet (flyg bakom den!)', price: 4 });
       if (!rows.length) rows.push({ mode: 'station', label: '⛽ Tankstation', price: 2 });
       modal.innerHTML = `
         <div class="fs-row" style="margin-top:0"><strong>⛽ Tankning – ${rows[0].label} ($${rows[0].price}/L)</strong><button id="fs-close" style="background:#dc2626">Stäng</button></div>
@@ -10577,6 +10630,14 @@
       if (mode === 'truck' && !m.atAirportGround) return toast('⛔ Tankbilen kommer bara när du står på en flygplats!');
       if (mode === 'tanker' && !m.inAir) return toast('⛔ Tankerjeten kan bara tanka dig i luften!');
     }
+    if (mode === 'tanker') {
+      const res = GAME_BRIDGE && GAME_BRIDGE.startAirRefuel ? GAME_BRIDGE.startAirRefuel(liters) : 'nogame';
+      if (res === 'ok') closeModal();
+      else if (res === 'busy') toast('⛔ En lufttankning pågår redan!');
+      else if (res === 'ground') toast('⛔ Du måste vara i luften för tankerjet!');
+      else toast('⛔ Lufttankning ej tillgänglig!');
+      return;
+    }
     const price = FUEL_PRICE_PER_LITER + (mode === 'truck' ? 1 : mode === 'tanker' ? 2 : 0);
     const mod = getModifiers();
     const space = Math.max(0, mod.maxFuel - state.fuel[state.planeType]);
@@ -10588,6 +10649,19 @@
     const label = mode === 'truck' ? '🚚 Tankbil' : mode === 'tanker' ? '✈️ Tankerjet' : '⛽ Tankstation';
     toast(`${label}: tankade ${actual.toLocaleString()} L (-$${(actual * price).toLocaleString()})`);
     if (mode !== 'station' && GAME_BRIDGE && GAME_BRIDGE.refuelVisual) GAME_BRIDGE.refuelVisual(mode);
+  }
+
+  function airRefuelTick(liters, price) {
+    const pr = price || 4;
+    const mod = getModifiers();
+    const space = Math.max(0, mod.maxFuel - state.fuel[state.planeType]);
+    const canAfford = Math.floor(state.money / pr);
+    const got = Math.min(liters, space, canAfford);
+    if (got > 0) {
+      state.money -= got * pr;
+      state.fuel[state.planeType] += got;
+    }
+    return got;
   }
 
   function boardPassengers(destId, gateId) {
@@ -10812,6 +10886,7 @@
     paintPlane,
     buyUpgrade,
     refuel,
+    airRefuelTick,
     takeLoan,
     boardPassengers,
     abortTrip,
