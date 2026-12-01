@@ -5450,7 +5450,7 @@
 
       g.userData = {
         id: 3, name: 'Boeing 737-800', canShoot: false, retractable: true,
-        mass: 68000, area: 125, maxThrust: 245000, vMax: 260,
+        mass: 68000, area: 125, maxThrust: 245000, vMax: 330,
         pitchPower: 2.1, rollPower: 2.8, yawPower: 1.2, liftSlope: 4.5,
         gearHeight: 3.35, camDist: 52, camHeight: 13,
         gearGroup, fanRotors, beaconTop, beaconBottom
@@ -5750,7 +5750,7 @@
       const c = gaugeCtx, e = new THREE.Euler().setFromQuaternion(S.q, 'YXZ');
       c.fillStyle = '#111827'; c.fillRect(0, 0, 1024, 256);
       if (currentId === 3) { const hd = ((-e.y * 180 / Math.PI) % 360 + 360) % 360; drawPFD(c, e, S.speed * 3.6, hd); gaugeTex.needsUpdate = true; return; }
-      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 ? 1500 : 1000;
+      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 ? 1500 : 1200;
       const xs = [100, 280, 460, 640, 820], y = 120, r = 82;
       gauge(c, xs[0], y, r, 'km/h'); ticks(c, xs[0], y, r, 12);
       c.fillStyle = '#fff'; c.font = '700 22px ui-monospace'; c.fillText(kmh.toFixed(0), xs[0], y - 28);
@@ -9168,7 +9168,7 @@
       S.ci.r += (MathUtils.clamp((bankDes - _e.z) * 2 - S.w.z * .5, -.8, .8) - S.ci.r) * k;
       S.ci.y += (MathUtils.clamp(-A.beta * 1.2, -.5, .5) - S.ci.y) * k;
       S.ci.p += (pitchDes - S.ci.p) * k;
-      if (S.throttle < .6) S.throttle = Math.min(.6, S.throttle + dt * .8);
+      if (S.throttle < .85) S.throttle = Math.min(.85, S.throttle + dt * .8);
     }
     function autoland(dt) {
       const ap = S.auto, rw = ap.rw, Vapp = VAPP[currentId];
