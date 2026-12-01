@@ -8634,6 +8634,7 @@
 
     let refuelTruck = null, airRefuel = null;
     const _rvOff = new THREE.Vector3(), _rvEul = new THREE.Euler();
+    const _rvA = new THREE.Vector3(), _rvB = new THREE.Vector3(), _rvC = new THREE.Vector3(), _rvUp = new THREE.Vector3(0, 1, 0);
 
     function buildRefuelTruck() {
       const g = new THREE.Group();
@@ -8709,6 +8710,7 @@
       if (!r) return;
       airRefuel = null;
       scene.remove(r.mesh);
+      if (r.hose) scene.remove(r.hose);
       if (m) msg(m, 3200);
     }
 
@@ -8717,18 +8719,33 @@
       if (S.onGround) return 'ground';
       if (airRefuel) return 'busy';
       liters = Math.max(10, Math.floor(liters || 100));
+      let best = null, bd = Infinity;
+      for (const ap of EUROPE_DATA.airports) {
+        const dx = ap.x * K - S.pos.x, dz = ap.z * K - S.pos.z, dd = dx * dx + dz * dz;
+        if (dd < bd) { bd = dd; best = ap; }
+      }
+      if (!best) return 'nogame';
+      const sx = best.x * K, sz = best.z * K, sy = (terrainH(sx, sz) || 0) + 3;
+      const dir = new THREE.Vector3(S.pos.x - sx, 0, S.pos.z - sz);
+      if (dir.lengthSq() < 1) dir.set(0, 0, -1);
+      dir.normalize();
+      const yaw = Math.atan2(-dir.x, -dir.z);
       const mesh = buildTankerBoeing();
-      _rvOff.set(0, 11, -27).applyQuaternion(S.q);
-      mesh.position.copy(S.pos).add(_rvOff);
-      mesh.quaternion.copy(S.q);
-      scene.add(mesh);
-      const dur = 2 + 8 * Math.min(1, liters / 3400);
+      mesh.position.set(sx, sy, sz);
+      mesh.quaternion.setFromEuler(_rvEul.set(0, yaw, 0, 'YXZ'));
+      const hoseGeo = new THREE.CylinderGeometry(.14, .14, 1, 6);
+      hoseGeo.translate(0, .5, 0);
+      const hose = new THREE.Mesh(hoseGeo, new THREE.MeshBasicMaterial({ color: 0x38bdf8 }));
+      hose.visible = false;
+      scene.add(mesh); scene.add(hose);
+      const dur = 5 + 10 * Math.min(1, liters / 3400);
       airRefuel = {
-        mesh, vel: S.v.clone(), liters, delivered: 0, price: 4,
-        dur, rate: liters / dur, connected: true, t: 0,
-        contact: new THREE.Vector3().copy(S.pos)
+        mesh, hose, liters, delivered: 0, price: 4,
+        dur, rate: liters / dur, t: 0, phase: 'takeoff', speed: 0, cruise: 150,
+        yaw, pos: mesh.position.clone(), spawnY: sy, docked: false,
+        fwd: new THREE.Vector3(0, 0, -1).applyEuler(_rvEul.set(0, yaw, 0, 'YXZ'))
       };
-      msg('🛢 Lufttankning: håll position bakom tankerjetten i ~' + Math.round(dur) + ' s!', 3600);
+      msg('🛢 Tankerjetten lyfter från ' + best.name + ' – sakta in till ~540 km/h och flyg bakom den!', 4200);
       return 'ok';
     }
 
@@ -9468,20 +9485,45 @@
         if (airRefuel) {
           const r = airRefuel;
           r.t += dt;
-          r.mesh.position.addScaledVector(r.vel, dt);
-          _rvOff.set(0, -11, 27).applyQuaternion(r.mesh.quaternion);
-          r.contact.copy(r.mesh.position).add(_rvOff);
-          const d = S.pos.distanceTo(r.contact);
+          if (r.phase === 'takeoff') {
+            r.speed = Math.min(r.cruise, r.speed + 9 * dt);
+            r.pos.addScaledVector(r.fwd, r.speed * dt);
+            r.pos.y = r.spawnY + Math.min(140, Math.max(0, r.t - 5) * 7);
+            if (r.t > 22) r.phase = 'cruise';
+          } else {
+            r.pos.addScaledVector(r.fwd, r.cruise * dt);
+          }
+          const climbing = r.phase === 'takeoff' && r.t > 5;
+          r.mesh.position.copy(r.pos);
+          r.mesh.quaternion.setFromEuler(_rvEul.set(climbing ? -.05 : 0, r.yaw, 0, 'YXZ'));
+          _rvA.set(0, -5, 25).applyQuaternion(r.mesh.quaternion).add(r.mesh.position);
+          _rvB.set(0, 1.0, 0.3).applyQuaternion(S.q).add(S.pos);
+          const hd = _rvA.distanceTo(_rvB);
           const fs = window.FlightSystems;
-          if (r.connected && d > 45) airRefuelEnd('❌ Lufttankningen bröts – du kom för långt från tankerjetten!');
-          else if (r.connected) {
-            const want = Math.min(r.rate * dt, r.liters - r.delivered);
-            const got = fs && fs.airRefuelTick ? fs.airRefuelTick(want, r.price) : 0;
-            r.delivered += got;
-            if (got <= 0 && want > 0) airRefuelEnd('⚠️ Lufttankning stoppad – tanken är full eller pengarna slut.');
-            else if (r.delivered >= r.liters - .01) airRefuelEnd('✅ Lufttankning klar: ' + Math.round(r.delivered).toLocaleString() + ' L');
-          } else if (r.t > 45) airRefuelEnd('❌ Ingen anslutning – lufttankning avbruten.');
-          if (airRefuel && r.t > 120) airRefuelEnd('❌ Lufttankning avbröts (tidsgräns).');
+          if (r.phase === 'cruise' && hd < 40) {
+            r.hose.visible = true;
+            _rvC.copy(_rvB).sub(_rvA);
+            const len = Math.max(1, _rvC.length());
+            r.hose.position.copy(_rvA);
+            r.hose.quaternion.setFromUnitVectors(_rvUp, _rvC.normalize());
+            r.hose.scale.set(1, len, 1);
+            r.hose.material.color.setHex(hd < 15 ? 0x22c55e : 0x38bdf8);
+          } else r.hose.visible = false;
+          if (r.phase === 'cruise' && !r.docked && hd < 15) {
+            r.docked = true;
+            msg('🛢 Slangen trycks in i Gripen – tankar i ~' + Math.round(r.dur) + ' s!', 3000);
+          }
+          if (r.docked) {
+            if (hd > 45) airRefuelEnd('❌ Slangen ryckte loss – du kom för långt ifrån!');
+            else {
+              const want = Math.min(r.rate * dt, r.liters - r.delivered);
+              const got = fs && fs.airRefuelTick ? fs.airRefuelTick(want, r.price) : 0;
+              r.delivered += got;
+              if (got <= 0 && want > 0) airRefuelEnd('⚠️ Lufttankning stoppad – tanken är full eller pengarna slut.');
+              else if (r.delivered >= r.liters - .01) airRefuelEnd('✅ Lufttankning klar: ' + Math.round(r.delivered).toLocaleString() + ' L');
+            }
+          } else if (r.phase === 'cruise' && r.t > 90) airRefuelEnd('❌ Du nådde aldrig tankerjetten – lufttankning avbruten.');
+          if (airRefuel && r.t > 240) airRefuelEnd('❌ Lufttankning avbröts (tidsgräns).');
         }
         if (P.gearGroup) {
           P.gearGroup.visible = S.gearAnim > 0.04;
@@ -10476,7 +10518,7 @@
       const rows = [];
       if (rm.atStation) rows.push({ mode: 'station', label: '⛽ Tankstation', price: 2 });
       if (gripen && rm.atAirportGround) rows.push({ mode: 'truck', label: '🚚 Tankbil (flygplats)', price: 3 });
-      if (gripen && rm.inAir) rows.push({ mode: 'tanker', label: '✈️ Tankerjet (flyg bakom den!)', price: 4 });
+      if (gripen && rm.inAir) rows.push({ mode: 'tanker', label: '✈️ Tankerjet (sakta in till ~540 km/h)', price: 4 });
       if (!rows.length) rows.push({ mode: 'station', label: '⛽ Tankstation', price: 2 });
       modal.innerHTML = `
         <div class="fs-row" style="margin-top:0"><strong>⛽ Tankning – ${rows[0].label} ($${rows[0].price}/L)</strong><button id="fs-close" style="background:#dc2626">Stäng</button></div>
