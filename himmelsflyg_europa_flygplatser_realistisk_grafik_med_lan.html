@@ -4290,17 +4290,18 @@
     // =====================================================================
     const tunnels = [];
     function buildTunnels() {
-      const SLICE = 8, DEPTH_MIN = 12, MIN_LEN = 24;
+      const SLICE = 8, DEPTH_MIN = 3, MIN_LEN = 16;
       const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b6a66, roughness: .95 });
       const tubeMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: .8, side: THREE.BackSide });
       const portalMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: .7 });
       const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xffe9a8, emissiveIntensity: 1.2 });
       for (const r of geo.runwayStrips) for (const sg of [1, -1]) {
         const segs = []; let cur = null;
-        for (let d = 0; d < geo.APP_LEN - 130; d += SLICE) {
+        for (let d = 0; d < geo.APP_LEN; d += SLICE) {
           const tt = sg * (r.hl + d), x = r.cx + r.dx * tt, z = r.cz + r.dz * tt;
-          const c = geo.corridorLimit(x, z); if (!c) continue;
-          const dep = geo.getHeightNoCorridor(x, z) - c.limit;
+          const c = geo.corridorLimit(x, z);
+          const limit = c ? c.limit : r.elev + d * geo.GLIDE;
+          const dep = geo.getHeightNoCorridor(x, z) - limit;
           if (dep > DEPTH_MIN) { if (!cur) cur = [d, d]; cur[1] = d + SLICE; }
           else if (cur) { segs.push(cur); cur = null; }
         }
