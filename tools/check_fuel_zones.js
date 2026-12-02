@@ -21,6 +21,7 @@ eval(grabConst('PARIS_LFPG_MODEL_CONFIG', '\n\n'));
 eval(grabConst('PARIS_LFPG_COLLIDERS', '\n\n'));
 eval(grabConst('AMSTERDAM_EHAM_MODEL_CONFIG', '\n\n'));
 eval(grabConst('AMSTERDAM_EHAM_COLLIDERS', '\n\n'));
+eval(grabConst('MADRID_LEMD_MODEL_CONFIG', '\n\n'));
 
 // Kolliderartabell för generiska flygplatser (registerWorldColliders, TABLE).
 const towerRow = (lx, lz, h) => [lx, lz, 6.4, 6.4, h + 3.2];
@@ -50,7 +51,8 @@ const TABLE = {
 const MODEL = {
   ESSA: { cfg: ARLANDA_ESSA_MODEL_CONFIG, col: ARLANDA_ESSA_COLLIDERS, s: ESSA_MODEL_SCALE },
   LFPG: { cfg: PARIS_LFPG_MODEL_CONFIG, col: PARIS_LFPG_COLLIDERS, s: LFPG_MODEL_SCALE },
-  EHAM: { cfg: AMSTERDAM_EHAM_MODEL_CONFIG, col: AMSTERDAM_EHAM_COLLIDERS, s: EHAM_MODEL_SCALE }
+  EHAM: { cfg: AMSTERDAM_EHAM_MODEL_CONFIG, col: AMSTERDAM_EHAM_COLLIDERS, s: EHAM_MODEL_SCALE },
+  LEMD: { cfg: MADRID_LEMD_MODEL_CONFIG, col: MADRID_LEMD_MODEL_CONFIG.colliders, s: 0.72 }
 };
 
 function pointInBox(px, pz, box) {

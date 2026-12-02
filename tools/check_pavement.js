@@ -17,17 +17,27 @@ eval(grabConst('EUROPE_DATA', '\n      cities: [') + '\n}');
 eval(grabConst('ARLANDA_ESSA_MODEL_CONFIG', '\n\n'));
 eval(grabConst('PARIS_LFPG_MODEL_CONFIG', '\n\n'));
 eval(grabConst('AMSTERDAM_EHAM_MODEL_CONFIG', '\n\n'));
+eval(grabConst('MADRID_LEMD_MODEL_CONFIG', '\n\n'));
 
-const SCALES = { ESSA: 0.7, LFPG: 0.72, EHAM: 0.72 };
+const SCALES = { ESSA: 0.7, LFPG: 0.72, EHAM: 0.72, LEMD: 0.72 };
 var LFPG_MODEL_SCALE = 0.72, EHAM_MODEL_SCALE = 0.72, ESSA_MODEL_SCALE = 0.7;
 const MODEL = {
   ESSA: { cfg: ARLANDA_ESSA_MODEL_CONFIG, block: [2401, '(function buildSeamlessTaxiwaySurface'], edgePoint: true },
   LFPG: { cfg: PARIS_LFPG_MODEL_CONFIG, block: ['const rw09L', '(function buildSeamlessCdgTaxiSurface'] },
-  EHAM: { cfg: AMSTERDAM_EHAM_MODEL_CONFIG, block: ['const rwZwanenburg', '(function buildSeamlessSchipholTaxiSurface'] }
+  EHAM: { cfg: AMSTERDAM_EHAM_MODEL_CONFIG, block: ['const rwZwanenburg', '(function buildSeamlessSchipholTaxiSurface'] },
+  LEMD: { cfg: MADRID_LEMD_MODEL_CONFIG }
 };
 
 // -- Extrahera taxisegmenten för specialflygplatserna (samma källkod som spelet kör) --
 function extractSegs(icao) {
+  if (icao === 'LEMD') {
+    const segs = [];
+    for (const [a, b, w] of LEMD_TAXI_EDGES) {
+      const p1 = LEMD_TAXI_NODES[a], p2 = LEMD_TAXI_NODES[b];
+      if (p1 && p2) segs.push({ x1: p1[0], z1: p1[1], x2: p2[0], z2: p2[1], width: w });
+    }
+    return segs;
+  }
   const m = MODEL[icao];
   let code = '';
   const helperStart = src.indexOf('const getRunwayOffsetPoint = (rw, alongT, sideSign, offset = 0) => {');
@@ -56,7 +66,8 @@ for (const icao of Object.keys(MODEL)) MODEL[icao].segs = extractSegs(icao);
 const GEO_EXTRA_RECTS = {
   ESSA: [[-36.7, 0.5, 3.4, 38.5], [36.7, -0.5, 3.4, 38.5], [-0.6, -65.8, 51, 3.4], [-0.8, 52, 35.5, 3.4]],
   EHAM: [[-52.8, -43.2, 21.1, 17.3], [-54.3, -10.1, 19.7, 14.4], [-52.8, 20.9, 21.1, 9.4], [-73.9, -24.5, 3.9, 36.0], [34.0, 8.6, 2.7, 36.0], [5.4, 67.2, 34.0, 12.0], [-23.6, 59.7, 4.9, 19.4], [29.8, 47.7, 9.6, 7.4], [33.0, -64.6, 34.5, 3.5], [-5.0, -58.2, 3.5, 6.4], [48.0, -58.2, 19.5, 6.4], [-17.3, -34.75, 2.4, 5.25], [18.7, -34.0, 2.4, 4.5]],
-  LFPG: [[3.6, -54.7, 62.6, 3.8], [3.6, -36.7, 62.6, 3.9], [3.6, 38.9, 62.6, 3.9], [3.6, 57.6, 62.6, 3.8], [-38.9, -28.45, 3.7, 8.25], [-17.3, -28.45, 3.7, 8.25], [13.0, -28.45, 3.7, 8.25], [40.3, -28.45, 3.7, 8.25], [-33.1, 26.65, 3.7, 12.25], [2.9, 28.1, 3.7, 10.8], [31.7, 28.1, 3.7, 10.8], [54.7, 26.65, 3.7, 12.25], [-59.0, 1.4, 3.8, 56.2], [66.2, 1.4, 3.8, 56.2], [-21.75, -20.2, 11.35, 3.7], [25.4, -20.2, 29.3, 3.7], [10.8, 17.3, 43.9, 3.7]]
+  LFPG: [[3.6, -54.7, 62.6, 3.8], [3.6, -36.7, 62.6, 3.9], [3.6, 38.9, 62.6, 3.9], [3.6, 57.6, 62.6, 3.8], [-38.9, -28.45, 3.7, 8.25], [-17.3, -28.45, 3.7, 8.25], [13.0, -28.45, 3.7, 8.25], [40.3, -28.45, 3.7, 8.25], [-33.1, 26.65, 3.7, 12.25], [2.9, 28.1, 3.7, 10.8], [31.7, 28.1, 3.7, 10.8], [54.7, 26.65, 3.7, 12.25], [-59.0, 1.4, 3.8, 56.2], [66.2, 1.4, 3.8, 56.2], [-21.75, -20.2, 11.35, 3.7], [25.4, -20.2, 29.3, 3.7], [10.8, 17.3, 43.9, 3.7]],
+  LEMD: []
 };
 const towerRow = (lx, lz, h) => [lx, lz, 6.4, 6.4, h + 3.2];
 const radarRow = (lx, lz, h) => [lx, lz, 4.5, 4.5, h + 1.5];
@@ -136,6 +147,15 @@ for (const ap of EUROPE_DATA.airports) {
     if (ap.icao === 'ESSA') physics.push({ x: 0, z: 0, hw: 43 * S, hl: 44 * S, rot: 0 }, { x: 4 * S, z: -59 * S, hw: 37 * S, hl: 17 * S, rot: 0 });
     if (ap.icao === 'LFPG') physics.push({ x: -46 * S, z: -4 * S, hw: 35 * S, hl: 35 * S, rot: 0 }, { x: -16 * S, z: -2 * S, hw: 17 * S, hl: 22 * S, rot: 0 }, { x: 34 * S, z: 0, hw: 48 * S, hl: 38 * S, rot: 0 }, { x: 0, z: -36 * S, hw: 78 * S, hl: 12 * S, rot: 0 });
     if (ap.icao === 'EHAM') physics.push({ x: 0, z: 6 * S, hw: 52 * S, hl: 52 * S, rot: 0 }, { x: 0, z: -56 * S, hw: 42 * S, hl: 18 * S, rot: 0 });
+    if (ap.icao === 'LEMD') physics.push(
+      { x: 11 * S, z: -51 * S, hw: 39 * S, hl: 63 * S, rot: 0 },
+      { x: 69 * S, z: -79 * S, hw: 19 * S, hl: 35 * S, rot: 0 },
+      { x: -81 * S, z: 40 * S, hw: 13 * S, hl: 28 * S, rot: 0 },
+      { x: -62 * S, z: 32 * S, hw: 6 * S, hl: 20 * S, rot: 0 },
+      { x: -62 * S, z: 60 * S, hw: 8 * S, hl: 10 * S, rot: Math.atan2(12, -16) },
+      { x: -30 * S, z: 32 * S, hw: 26 * S, hl: 20 * S, rot: 0 },
+      { x: 6.25 * S, z: 24 * S, hw: 10.25 * S, hl: 12 * S, rot: 0 }
+    );
     for (const sg of MODEL[ap.icao].segs) {
       const r = segToRect(sg);
       if (r) physics.push({ x: r.x * S, z: r.z * S, hw: r.hw * S, hl: r.hl * S, rot: r.rot, taxi: true });
@@ -173,7 +193,7 @@ for (const ap of EUROPE_DATA.airports) {
   }
 
   // Kolliderare (registerWorldColliders) med spelets placeringsfilter.
-  const c = Math.cos(ap.rotation), s = Math.sin(ap.rotation);
+  // Allt jämförs i den lokala ramsmodellen (fysikytorna är lokala; rotationen är rigid).
   const baseRects = [{ x: 0, z: 0, hw: apronW / 2, hl: apronD / 2, rot: 0 }];
   if (isSpecial) for (const [gx, gz, hw, hd] of GEO_EXTRA_RECTS[ap.icao]) baseRects.push({ x: gx, z: gz, hw, hd, rot: 0 });
   else for (const rw of runways) {
@@ -183,24 +203,28 @@ for (const ap of EUROPE_DATA.airports) {
     const localZ = rw.oz + connectorZ * Math.cos(rw.rot);
     baseRects.push({ x: localX, z: (localZ + (-apronD * 0.5 + 10)) / 2, hw: (ap.size >= 4 ? 6 : 4.5) / 2, hl: Math.abs(localZ - (-apronD * 0.5 + 10) - localZ) / 2 + Math.abs(localZ - (-apronD * 0.5 + 10)) / 2, rot: 0 });
   }
-  const strips = runways.map(r => ({ x: r.ox * c + r.oz * s, z: -r.ox * s + r.oz * c, hw: r.width / 2 + 6, hl: r.length / 2 + 1.2, rot: ap.rotation + r.rot }));
+  const strips = runways.map(r => ({ x: r.ox, z: r.oz, hw: r.width / 2 + 6, hl: r.length / 2 + 1.2, rot: r.rot }));
   const blockedAt = (px, pz) =>
     strips.some(r => pointInRect(px, pz, r)) || baseRects.some(r => pointInRect(px, pz, r));
   const colliderRows = ap.serviceOnly ? [[-145, 145, 44, 32, 16]] : (TABLE[ap.size] || TABLE[1]);
   let colliders = [];
   if (isSpecial) {
-    const src_marker = { ESSA: 'ARLANDA_ESSA_COLLIDERS', LFPG: 'PARIS_LFPG_COLLIDERS', EHAM: 'AMSTERDAM_EHAM_COLLIDERS' }[ap.icao];
-    eval(grabConst(src_marker, '\n\n').replace('var ' + src_marker, src_marker));
-    colliders = eval(src_marker).map(([lx, lz, w, d, h]) => [lx * scale, lz * scale, w * scale, d * scale, h]);
+    if (ap.icao === 'LEMD') {
+      colliders = MADRID_LEMD_MODEL_CONFIG.colliders.map(([lx, lz, w, d, h]) => [lx * scale, lz * scale, w * scale, d * scale, h]);
+    } else {
+      const src_marker = { ESSA: 'ARLANDA_ESSA_COLLIDERS', LFPG: 'PARIS_LFPG_COLLIDERS', EHAM: 'AMSTERDAM_EHAM_COLLIDERS' }[ap.icao];
+      eval(grabConst(src_marker, '\n\n').replace('var ' + src_marker, src_marker));
+      colliders = eval(src_marker).map(([lx, lz, w, d, h]) => [lx * scale, lz * scale, w * scale, d * scale, h]);
+    }
   } else colliders = colliderRows;
   const placed = [];
   for (const [lx, lz, w, d] of colliders) {
-    const mx = lx * c + lz * s, mz = -lx * s + lz * c;
+    const mx = lx, mz = lz;
     if (blockedAt(mx, mz)) continue;
     const corners = [[-w / 2, -d / 2], [-w / 2, d / 2], [w / 2, -d / 2], [w / 2, d / 2]]
-      .map(([ox, oz]) => [mx + ox * c - oz * s, mz + ox * s + oz * c]);
+      .map(([ox, oz]) => [mx + ox, mz + oz]);
     if (corners.some(([px, pz]) => strips.some(r => pointInRect(px, pz, r)))) continue;
-    placed.push({ x: mx, z: mz, hw: w / 2, hl: d / 2, rot: ap.rotation, h: d, name: [lx, lz, w, d] });
+    placed.push({ x: mx, z: mz, hw: w / 2, hl: d / 2, rot: 0, h: d, name: [lx, lz, w, d] });
   }
 
   // KOLLISION: får ingen kolliderare stå på bana/taxibana (plattor är OK — byggnader står där).
