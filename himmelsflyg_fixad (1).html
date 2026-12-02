@@ -5998,12 +5998,12 @@
           const dx = x2 - x1, dz = z2 - z1, length = Math.hypot(dx, dz);
           if (length < 1) return;
           const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, length), taxiMat);
-          mesh.position.set((x1+x2)/2, 0.30, (z1+z2)/2);
+          mesh.position.set((x1+x2)/2, 0.27, (z1+z2)/2);
           mesh.rotation.y = Math.atan2(dx, dz);
           mesh.receiveShadow = true;
           group.add(mesh);
           const center = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.025, Math.max(0, length-1)), lineMat);
-          center.position.set((x1+x2)/2, 0.395, (z1+z2)/2);
+          center.position.set((x1+x2)/2, 0.365, (z1+z2)/2);
           center.rotation.y = mesh.rotation.y;
           group.add(center);
 
@@ -6015,35 +6015,36 @@
                 new THREE.BoxGeometry(width * 0.78, 0.035, 0.22),
                 lineMat
               );
-              marker.position.set(x1 + dx * t, 0.405, z1 + dz * t);
+              marker.position.set(x1 + dx * t, 0.375, z1 + dz * t);
               marker.rotation.y = mesh.rotation.y;
               group.add(marker);
             }
           }
         };
 
-        // En tydlig huvudtaxibana på plattans baksida.
-        const spineZ = -apronD * 0.5 - 8;
+        // Huvudtaxibana inuti plattan – samma geometri som fysikregistret.
+        const spineZ = -apronD * 0.5 + 10;
         const sideX = apronW * 0.5 - 8;
         addSegment(-sideX, spineZ, sideX, spineZ, ap.size >= 4 ? 7 : 5);
 
-        // En enda mjuk anslutning per bana. Den börjar precis utanför banans kant,
-        // så taxibanan möter banan utan att skapa en lång remsa genom banans mitt.
+        // Samma anslutningar per bana som indexAirportPavement registrerar:
+        // en bred sträcka in till spine plus en smal, banriktad bit ut till banan.
         for (const rw of ap.runways) {
-          const a = rw.rot || 0;
-          const side = rw.oz >= 0 ? -1 : 1;
-          const sx = rw.ox + Math.sin(a) * (rw.width * 0.5 + 1.5) * side;
-          const sz = rw.oz + Math.cos(a) * (rw.width * 0.5 + 1.5) * side;
-          const joinX = Math.max(-sideX, Math.min(sideX, sx));
-          const bendZ = spineZ + 3;
-          addSegment(sx, sz, joinX, bendZ, ap.size >= 4 ? 6 : 4.5);
-          addSegment(joinX, bendZ, joinX, spineZ, ap.size >= 4 ? 6 : 4.5);
+          const taxiDist = Math.abs(rw.oz) > 4 ? Math.abs(rw.oz) : 14;
+          const connectorZ = rw.oz > 0 ? -taxiDist * 0.5 : taxiDist * 0.5;
+          const localX = rw.ox + connectorZ * Math.sin(rw.rot);
+          const localZ = rw.oz + connectorZ * Math.cos(rw.rot);
+          addSegment(localX, localZ, localX, spineZ, ap.size >= 4 ? 6 : 4.5);
+          const half = taxiDist * 0.5, a = rw.rot || 0;
+          addSegment(localX - Math.sin(a) * half, localZ - Math.cos(a) * half,
+                     localX + Math.sin(a) * half, localZ + Math.cos(a) * half,
+                     Math.max(1.8, rw.width * 0.36));
         }
 
         // Kort anslutning från huvudtaxibanan till terminalens uppställningsyta.
         const gates = getAirportGateDefs(ap);
         if (gates.length) {
-          const gateZ = gates[0].localZ + 9;
+          const gateZ = gates[0].localZ;
           addSegment(sideX, spineZ, sideX, gateZ, ap.size >= 4 ? 7 : 5);
           addSegment(sideX, gateZ, 0, gateZ, ap.size >= 4 ? 7 : 5);
           const standLine = new THREE.Mesh(new THREE.BoxGeometry(Math.max(18, apronW - 12), 0.12, 0.22), new THREE.MeshBasicMaterial({ color: 0xe5e7eb }));
