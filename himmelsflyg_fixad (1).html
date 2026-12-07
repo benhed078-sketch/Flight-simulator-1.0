@@ -17836,6 +17836,14 @@ const ArchHelpers = {
   const BUS_FEE_PER_PASSENGER = 100; // extra avgift när bussen hämtar passagerare till planet
   const BUS_PAY_FACTOR = 0.8;        // 20% lägre betalning per passagerare vid busshämtning
 
+  // Flygplatsägarskap: krav 1 000 utflugna resenärer, pris $100 000 + $50 000 per landningsbana.
+  // Ägaren får $1 000 per minut medan spelet är öppet, max $20 000 per flygplats och spelomgång.
+  const AIRPORT_REQUIRE_PAX = 1000;
+  const AIRPORT_BASE_PRICE = 100000;
+  const AIRPORT_RUNWAY_PRICE = 50000;
+  const AIRPORT_INCOME_PER_MIN = 1000;
+  const AIRPORT_INCOME_CAP = 20000;
+
   const AIRCRAFT_DATA = {
     cessna: {
       name: 'Cessna 172',
@@ -17935,6 +17943,8 @@ const ArchHelpers = {
       usedAutoland: false,
       busPickup: false
     },
+    passengersFlown: 0,
+    ownedAirports: {},
     activeZone: null,
     insideAirport: null,
     route: []
@@ -17976,6 +17986,14 @@ const ArchHelpers = {
         if (saved.upgrades[t]) Object.assign(state.upgrades[t], saved.upgrades[t]);
       }
     }
+    if (Number.isFinite(saved.passengersFlown)) state.passengersFlown = saved.passengersFlown;
+    state.ownedAirports = {};
+    if (saved.ownedAirports) {
+      // sessionPaid nollstalls: inkomsten maxas per spelomgang (session), inte per sparning
+      for (const [id, runways] of Object.entries(saved.ownedAirports)) {
+        state.ownedAirports[id] = { runways: Number(runways) || 0, sessionPaid: 0 };
+      }
+    }
   }
   function resetStateToDefaults() {
     state.money = 150;
@@ -17997,6 +18015,8 @@ const ArchHelpers = {
     state.passengers.usedAutoFlight = false;
     state.passengers.usedAutoland = false;
     state.passengers.busPickup = false;
+    state.passengersFlown = 0;
+    state.ownedAirports = {};
     state.activeZone = null;
     state.insideAirport = null;
     state.route = [];
@@ -18030,6 +18050,8 @@ const ArchHelpers = {
         ownedPaints: state.ownedPaints,
         paint: state.paint,
         upgrades: state.upgrades,
+        passengersFlown: state.passengersFlown,
+        ownedAirports: Object.fromEntries(Object.entries(state.ownedAirports).map(([id, o]) => [id, o.runways])),
         savedAt: Date.now()
       }));
     } catch (e) {}
@@ -18175,6 +18197,10 @@ const ArchHelpers = {
           <span id="fs-loan-info" style="color:#fbbf24;font-size:12px">Lån: $0</span>
           <button id="fs-open-loan" style="background:#7c3aed">Ta lån</button>
         </div>
+        <div class="fs-row" style="margin-top:4px">
+          <span id="fs-owner-info" style="color:#4ade80;font-size:12px"></span>
+          <button id="fs-open-owner" style="background:#0e7490">🏢 Ägarskap</button>
+        </div>
         <div class="fs-row">
           <strong id="fs-plane">Cessna 172</strong>
           <span>Passagerare: <strong id="fs-pax">0 / 5</strong></span>
@@ -18205,6 +18231,7 @@ const ArchHelpers = {
   `;
   document.body.appendChild(ui);
   document.getElementById('fs-open-loan').onclick = () => openModal('loan');
+  document.getElementById('fs-open-owner').onclick = () => openModal('owner');
 
   const cleanBtn = document.getElementById('fs-clean-btn');
   function toggleCleanMode() {
@@ -18583,6 +18610,41 @@ const ArchHelpers = {
       });
     }
 
+    if (type === 'owner') {
+      const curAp = state.activeZone?.airportId || state.insideAirport?.id || null;
+      const rows = AIRPORTS.map(ap => {
+        const own = state.ownedAirports[ap.id];
+        const rwCount = ap.runways ? ap.runways.length : 0;
+        const price = AIRPORT_BASE_PRICE + AIRPORT_RUNWAY_PRICE * rwCount;
+        const paxOk = state.passengersFlown >= AIRPORT_REQUIRE_PAX;
+        if (own) {
+          return `<div class="fs-card" style="margin-top:8px">
+            <strong>✈ ${ap.name}</strong>
+            <div style="font-size:11px;color:#4ade80;margin:4px 0">Ägd · ${rwCount} landningsbanor · inkomst denna omgång: $${Math.floor(own.sessionPaid).toLocaleString()} / $${AIRPORT_INCOME_CAP.toLocaleString()} ($${AIRPORT_INCOME_PER_MIN.toLocaleString()}/min)</div>
+          </div>`;
+        }
+        const here = curAp === ap.id;
+        const problem = !paxOk
+          ? `<p style="font-size:11px;color:#fbbf24;margin:4px 0 0">Låst: flyg ut ${AIRPORT_REQUIRE_PAX.toLocaleString()} resenärer totalt (du har ${state.passengersFlown.toLocaleString()}).</p>`
+          : (state.money < price ? `<p style="font-size:11px;color:#fbbf24;margin:4px 0 0">För lite pengar – priset är $${price.toLocaleString()}.</p>` : '');
+        return `<div class="fs-card" style="margin-top:8px">
+          <strong>✈ ${ap.name}</strong>
+          <div style="font-size:11px;color:#cbd5e1;margin:4px 0">Pris: $${price.toLocaleString()} ($${AIRPORT_BASE_PRICE.toLocaleString()} + $${AIRPORT_RUNWAY_PRICE.toLocaleString()} × ${rwCount} banor) · ger $${AIRPORT_INCOME_PER_MIN.toLocaleString()}/min</div>
+          ${here
+            ? `<button style="width:100%" data-buy="${ap.id}" ${problem ? 'disabled' : ''}>Köp flygplats – $${price.toLocaleString()}</button>${problem}`
+            : `<p style="font-size:11px;color:#94a3b8;margin:4px 0 0">Stå inne på flygplatsen för att köpa den.</p>`}
+        </div>`;
+      }).join('');
+      modal.innerHTML = `
+        <div class="fs-row" style="margin-top:0"><strong>🏢 Flygplatsägare</strong><button id="fs-close" style="background:#dc2626">Stäng</button></div>
+        <p style="font-size:11px;color:#93c5fd">Flyg ut 1 000 resenärer för att låsa upp köp. En ägd flygplats betalar $1 000 per minut medan du är inne i spelet, upp till max $20 000 per spelomgång.</p>
+        ${rows}
+      `;
+      modal.querySelectorAll('[data-buy]').forEach(btn => {
+        btn.onclick = () => { window.FlightSystems.buyAirport(btn.dataset.buy); openModal('owner'); };
+      });
+    }
+
     if (type === 'terminal') {
       const curAp = state.activeZone?.airportId || state.insideAirport?.id || 'ARN';
       const gateId = state.activeZone?.gateId || null;
@@ -18689,6 +18751,24 @@ const ArchHelpers = {
     state.loanRepaymentArmed = false;
     state.money += amount;
     toast(`Lånade $${amount.toLocaleString()} · ränta 1%/min`);
+  }
+
+  function airportPrice(ap) {
+    return AIRPORT_BASE_PRICE + AIRPORT_RUNWAY_PRICE * (ap && ap.runways ? ap.runways.length : 0);
+  }
+
+  function buyAirport(airportId) {
+    const ap = AIRPORTS.find(a => a.id === airportId);
+    if (!ap) return;
+    if (state.ownedAirports[airportId]) return toast(`Du äger redan ${ap.name}!`);
+    if (state.passengersFlown < AIRPORT_REQUIRE_PAX) {
+      return toast(`⛔ Låst: flyg ut ${AIRPORT_REQUIRE_PAX.toLocaleString()} resenärer totalt (du har ${state.passengersFlown.toLocaleString()})!`);
+    }
+    const price = airportPrice(ap);
+    if (state.money < price) return toast(`För lite pengar! Pris: $${price.toLocaleString()}`);
+    state.money -= price;
+    state.ownedAirports[airportId] = { runways: (ap.runways ? ap.runways.length : 0), sessionPaid: 0 };
+    toast(`🎉 Du köpte ${ap.name}! $1 000/minut medan du spelar (max $20 000 per spelomgång).`);
   }
 
   function refuelModes() {
@@ -18813,6 +18893,15 @@ const ArchHelpers = {
       }
     }
 
+    // Passiv inkomst från ägda flygplatser: $1 000/minut medan spelet är öppet,
+    // ackumuleras upp till $20 000 per flygplats och spelomgång.
+    for (const own of Object.values(state.ownedAirports)) {
+      if (own.sessionPaid >= AIRPORT_INCOME_CAP) continue;
+      const add = Math.min(AIRPORT_INCOME_PER_MIN * Math.max(0, dt) / 60, AIRPORT_INCOME_CAP - own.sessionPaid);
+      state.money += add;
+      own.sessionPaid += add;
+    }
+
     // Bränsleförbrukning
     if (state.active && state.fuel[state.planeType] > 0 && throttle > 0.02) {
       state.fuel[state.planeType] = Math.max(0, state.fuel[state.planeType] - mod.fuelBurnPerSec * throttle * dt);
@@ -18863,6 +18952,7 @@ const ArchHelpers = {
           const mult = (state.passengers.usedAutoFlight ? 0.5 : 1) * (state.passengers.usedAutoland ? 0.8 : 1) * (state.passengers.busPickup ? BUS_PAY_FACTOR : 1);
           const pay = Math.round(pax * PAY_PER_PASSENGER * mult);
           state.money += pay;
+          state.passengersFlown += pax;
           state.passengers.count = 0;
           state.passengers.destAirportId = null;
           state.passengers.originGateId = null;
@@ -18881,6 +18971,14 @@ const ArchHelpers = {
     const curFuel = state.fuel[state.planeType];
     document.getElementById('fs-money').textContent = `$${Math.floor(state.money).toLocaleString()}`;
     document.getElementById('fs-loan-info').textContent = `Lån: $${Math.ceil(state.loan).toLocaleString()}`;
+    const ownedIds = Object.keys(state.ownedAirports);
+    if (ownedIds.length > 0) {
+      const earned = Math.floor(ownedIds.reduce((s, id) => s + state.ownedAirports[id].sessionPaid, 0));
+      const capped = ownedIds.every(id => state.ownedAirports[id].sessionPaid >= AIRPORT_INCOME_CAP);
+      document.getElementById('fs-owner-info').textContent = `Flygplatser: ${ownedIds.length} · inkomst denna omgång: $${earned.toLocaleString()}${capped ? ' (max nådd)' : ''}`;
+    } else {
+      document.getElementById('fs-owner-info').textContent = '';
+    }
     document.getElementById('fs-plane').textContent = mod.planeName;
     document.getElementById('fs-pax').textContent = `${state.passengers.count} / ${mod.maxPassengers}`;
     document.getElementById('fs-abort').style.display = state.passengers.count > 0 ? 'inline-block' : 'none';
@@ -18981,6 +19079,8 @@ const ArchHelpers = {
     refuel,
     airRefuelTick,
     takeLoan,
+    buyAirport,
+    airportPrice,
     boardPassengers,
     abortTrip,
     selectSlot,
