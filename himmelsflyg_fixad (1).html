@@ -10184,10 +10184,11 @@ const ArchHelpers = {
         this.buildForests();
       }
 
-      // Placerar de 20 portereda höghusen i sina städer (MODUL 3.6).
+      // Placerar de 20 portereda höghusen mitt i sina städer (MODUL 3.6).
       // Kör före buildCities så att vanliga stadshus håller sig borta från tomten.
       buildHighrises() {
         const envMap = HighriseTextures.createStudioEnvMap('golden');
+        const lmPts = EUROPE_DATA.landmarks.map(l => ({ x: l.x, z: l.z }));
         for (const city of EUROPE_DATA.cities) {
           const ids = HIGHRISE_PLACEMENTS[city.name];
           if (!ids) continue;
@@ -10196,13 +10197,13 @@ const ArchHelpers = {
             if (!item) return;
             const s = city.heightScale * 0.5;
             const ang = i * 2.4 + 0.8 + city.x * 0.001;
-            const dist = city.radius * (0.52 + 0.1 * (i % 2));
+            const dist = city.radius * (0.2 + 0.08 * (i % 2));
             let x = city.x + Math.cos(ang) * dist, z = city.z + Math.sin(ang) * dist;
-            let ok = !this.geography.inRunwayProtection(x, z, 45) && this.geography.getHeight(x, z) > 1.5;
-            for (let rad = 12; rad <= 300 && !ok; rad += 12) {
+            let ok = !this.geography.inRunwayProtection(x, z, 45) && this.geography.getHeight(x, z) > 1.5 && lmPts.every(p => Math.hypot(x - p.x, z - p.z) > 14) && this.highriseClearances.every(hc => Math.hypot(x - hc.x, z - hc.z) > hc.r + 8);
+            for (let rad = 0; rad <= 300 && !ok; rad += 12) {
               for (let a = 0; a < Math.PI * 2 && !ok; a += Math.PI / 10) {
                 const nx = city.x + Math.cos(ang + a) * (dist + rad), nz = city.z + Math.sin(ang + a) * (dist + rad);
-                if (!this.geography.inRunwayProtection(nx, nz, 45) && this.geography.getHeight(nx, nz) > 1.5) { x = nx; z = nz; ok = true; }
+                if (!this.geography.inRunwayProtection(nx, nz, 45) && this.geography.getHeight(nx, nz) > 1.5 && lmPts.every(p => Math.hypot(nx - p.x, nz - p.z) > 14) && this.highriseClearances.every(hc => Math.hypot(nx - hc.x, z - hc.z) > hc.r + 8)) { x = nx; z = nz; ok = true; }
               }
             }
             if (!ok) return;
