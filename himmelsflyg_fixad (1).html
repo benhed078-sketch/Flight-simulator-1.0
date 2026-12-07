@@ -917,6 +917,24 @@
             { id: '02/20', ox: 0, oz: 0, length: 220, width: 15, rot: 0 },
             { id: '11/29', ox: 0, oz: 0, length: 220, width: 15, rot: Math.PI / 2 }
           ]
+        },
+        {
+          id: 'speciell-o',
+          icao: 'SP-1',
+          name: 'Den Speciella Ön',
+          shortName: 'Speciella Ön (Storlek 1)',
+          size: 1,
+          x: -5350,
+          z: 3650,
+          elevation: 6.0,
+          rotation: 0.3,
+          flattenRadius: 42,
+          blendRadius: 78,
+          runways: [
+            { id: '15/33', ox: 0, oz: 0, length: 58, width: 5.5, rot: 0 }
+          ],
+          hasRealFuelStation: true,
+          serviceLocal: { fuel: { x: 22, z: 16 }, garage: { x: -22, z: 16 } }
         }
       ],
 
@@ -1297,6 +1315,10 @@
         // 9. Nordafrika (Marocko, Algeriet, Tunisien)
         land += this.blob(x, z, -2450, 3240, 1420, 740, 1.05, -0.06);
         land += this.blob(x, z, -960, 2960, 540, 620, 0.92, 0.08);
+
+        // 10. Den Speciella Ön – liten ö i Atlantens sydvästra hörn,
+        // lite större än flygplatsen som ligger mitt på ön
+        land += this.blob(x, z, -5350, 3650, 115, 105, 0.62);
 
         // Innanhav, sjöar och sund
         land -= this.blob(x, z, -40, -1040, 270, 480, 0.86, 0.32);     // Östersjön
@@ -11052,6 +11074,7 @@ const ArchHelpers = {
         this.nightLights = [];
         this.windsocks = [];
         this.radarDishes = [];
+        this.hangarDoors = [];
       }
 
       buildAll() {
@@ -11511,19 +11534,7 @@ const ArchHelpers = {
         this.nightLights.push(glassMat);
 
         if (ap.serviceOnly) {
-          const serviceMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.25 });
-          const roofServiceMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.35 });
-          const garage = new THREE.Mesh(new THREE.BoxGeometry(42, 14, 30), serviceMat);
-          garage.position.set(-145, 7, 145);
-          const garageRoof = new THREE.Mesh(new THREE.BoxGeometry(44, 1.8, 32), roofServiceMat);
-          garageRoof.position.set(-145, 14.5, 145);
-          const garageDoorMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5, metalness: 0.45 });
-          for (const gx of [-157, -145, -133]) {
-            const door = new THREE.Mesh(new THREE.BoxGeometry(8, 9, 0.35), garageDoorMat);
-            door.position.set(gx, 5, 129.7);
-            group.add(door);
-          }
-          group.add(garage, garageRoof);
+          this.addGarageBuilding(group, ap.serviceLocal.garage.x, ap.serviceLocal.garage.z, 1.5, ap);
           this.addFuelStation(group, 145, 145, 1.45);
           this.addServiceSign(group, 0, 0, 'FUEL  •  GARAGE');
         } else if (ap.size === 5) {
@@ -11640,7 +11651,7 @@ const ArchHelpers = {
         }
         if (ap.hasRealFuelStation && ap.serviceLocal) {
           this.addFuelStation(group, ap.serviceLocal.fuel.x, ap.serviceLocal.fuel.z, 1.0);
-          this.addGarageBuilding(group, ap.serviceLocal.garage.x, ap.serviceLocal.garage.z, 1.0);
+          this.addGarageBuilding(group, ap.serviceLocal.garage.x, ap.serviceLocal.garage.z, 1.0, ap);
         }
         for (let i = structStart; i < group.children.length; i++) group.children[i].traverse(o => { o.userData.struct = true; });
       }
@@ -11677,20 +11688,38 @@ const ArchHelpers = {
         group.add(signPole, sign);
       }
 
-      addGarageBuilding(group, x, z, scale = 1) {
+      // Körbart servicegarage: solida väggar/tak med öppen gavel mot taxiflubben,
+      // portar som glider upp när planet närmar sig (se updateGarageDoors).
+      addGarageBuilding(group, x, z, scale = 1, ap = null) {
         const wall = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.72, metalness: 0.2 });
         const roof = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.58, metalness: 0.28 });
         const door = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.52, metalness: 0.25 });
-        const body = new THREE.Mesh(new THREE.BoxGeometry(28 * scale, 10 * scale, 22 * scale), wall);
-        body.position.set(x, 5 * scale, z);
-        const top = new THREE.Mesh(new THREE.BoxGeometry(30 * scale, 1.4 * scale, 24 * scale), roof);
-        top.position.set(x, 10.7 * scale, z);
-        group.add(body, top);
+        const W = 28 * scale, D = 22 * scale, H = 10 * scale, T = 1.2 * scale;
+        const back = new THREE.Mesh(new THREE.BoxGeometry(W, H, T), wall);
+        back.position.set(x, H * 0.5, z + D * 0.5 - T * 0.5);
+        const left = new THREE.Mesh(new THREE.BoxGeometry(T, H, D), wall);
+        left.position.set(x - W * 0.5 + T * 0.5, H * 0.5, z);
+        const right = new THREE.Mesh(new THREE.BoxGeometry(T, H, D), wall);
+        right.position.set(x + W * 0.5 - T * 0.5, H * 0.5, z);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(W + 2 * scale, T, D + 2 * scale), roof);
+        top.position.set(x, H + T * 0.5, z);
+        const jambL = new THREE.Mesh(new THREE.BoxGeometry(2 * scale, H, T), wall);
+        jambL.position.set(x - 13 * scale, H * 0.5, z - D * 0.5 + T * 0.5);
+        const jambR = jambL.clone();
+        jambR.position.x = x + 13 * scale;
+        const lintel = new THREE.Mesh(new THREE.BoxGeometry(24 * scale, H - 7 * scale, T), wall);
+        lintel.position.set(x, 7 * scale + (H - 7 * scale) * 0.5, z - D * 0.5 + T * 0.5);
+        const housing = new THREE.Mesh(new THREE.BoxGeometry(26 * scale, 3.4 * scale, 3 * scale), roof);
+        housing.position.set(x, H + T + 1.7 * scale, z - D * 0.5 + 1.2 * scale);
+        group.add(back, left, right, top, jambL, jambR, lintel, housing);
+        const shutters = [];
         for (const dx of [-8, 0, 8]) {
-          const shutter = new THREE.Mesh(new THREE.BoxGeometry(6.5 * scale, 7 * scale, 0.3 * scale), door);
-          shutter.position.set(x + dx * scale, 3.7 * scale, z - 11.15 * scale);
+          const shutter = new THREE.Mesh(new THREE.BoxGeometry(7.9 * scale, 7 * scale, 0.3 * scale), door);
+          shutter.position.set(x + dx * scale, 3.5 * scale, z - D * 0.5 + 0.15 * scale);
           group.add(shutter);
+          shutters.push(shutter);
         }
+        this.hangarDoors.push({ shutters, baseY: 3.5 * scale, rise: 7.2 * scale, open: 0, lx: x, lz: z, ap });
       }
 
       addServiceSign(group, x, z, label) {
@@ -11734,6 +11763,28 @@ const ArchHelpers = {
         }
         for (let i = 0; i < this.radarDishes.length; i++) {
           this.radarDishes[i].rotation.y = time * 1.1 + i;
+        }
+      }
+
+      // Portarna glider upp när planet är nära garaget och stänger sig efteråt.
+      // Portkollideraren dödas/aktiveras via alive-flaggan (se registerGarageColliders).
+      updateGarageDoors(px, pz, dt) {
+        if (!this.hangarDoors || !this.hangarDoors.length) return;
+        const col = window.__HF_GARAGE_COLS || [];
+        for (let i = 0; i < this.hangarDoors.length; i++) {
+          const rec = this.hangarDoors[i];
+          const ap = rec.ap;
+          const c = Math.cos(ap.rotation), s = Math.sin(ap.rotation);
+          const wx = ap.x + rec.lx * c + rec.lz * s, wz = ap.z - rec.lx * s + rec.lz * c;
+          const near = Math.hypot(px - wx, pz - wz) < 42;
+          rec.open = MathUtils.clamp(rec.open + (near ? 1 : -1) * dt * 1.6, 0, 1);
+          const eased = rec.open * rec.open * (3 - 2 * rec.open);
+          for (let j = 0; j < rec.shutters.length; j++) {
+            rec.shutters[j].position.y = rec.baseY + eased * rec.rise;
+          }
+          for (let j = 0; j < col.length; j++) {
+            if (col[j].rec === rec) col[j].b.alive = rec.open < 0.55;
+          }
         }
       }
     }
@@ -16247,7 +16298,7 @@ const ArchHelpers = {
         });
       };
       for (const ap of EUROPE_DATA.airports) {
-        const rows = ap.serviceOnly ? [[-145, 145, 44, 32, 16]]
+        const rows = ap.serviceOnly ? []
           : ap.icao === 'ESSA' ? ESSA_ROWS
             : ap.icao === 'EHAM' ? EHAM_ROWS
               : ap.icao === 'LFPG' ? LFPG_ROWS
@@ -16274,6 +16325,42 @@ const ArchHelpers = {
         const [w, d, h] = LM[lm.id] || [12, 12, 14];
         push(lm.x, lm.z, Math.max(1.5, geo.getHeight(lm.x, lm.z)) - 0.5, w, d, h, 0);
       }
+      registerGarageColliders();
+    }
+
+    // Garagen är körbara: solida väggar, tak och portar som öppnas när planet
+    // närmar sig (alive-flaggan styrs av AirportBuilder.updateGarageDoors).
+    const GARAGE_COLS = [];
+    function registerGarageColliders() {
+      GARAGE_COLS.length = 0;
+      for (const ap of EUROPE_DATA.airports) {
+        if (!ap.serviceLocal) continue;
+        if (!ap.serviceOnly && !ap.hasRealFuelStation) continue;
+        const g = ap.serviceLocal.garage;
+        const s = ap.serviceOnly ? 1.5 : 1.0;
+        const W = 28 * s, D = 22 * s, H = 10 * s, T = 1.2 * s;
+        const c = Math.cos(ap.rotation), sn = Math.sin(ap.rotation);
+        const base = ap.elevation + 0.08;
+        const addCol = (lx, lz, w, d, h, colBase, isDoor) => {
+          const mx = ap.x + lx * c + lz * sn, mz = ap.z - lx * sn + lz * c;
+          const b = {
+            x: mx * K, z: mz * K, hw: w * K / 2, hd: d * K / 2, h: h * K,
+            base: colBase * K, rot: ap.rotation, cls: 0, idx: -1, alive: true,
+            rad: Math.hypot(w, d) * K / 2, col: 0xcbd5e1, roof: null, static: true
+          };
+          BUILDINGS.push(b);
+          bRegister(b);
+          if (isDoor) GARAGE_COLS.push({ b, ap, lx, lz });
+        };
+        addCol(g.x, g.z + D * 0.5 - T * 0.5, W, T, H, base, false);
+        addCol(g.x - W * 0.5 + T * 0.5, g.z, T, D, H, base, false);
+        addCol(g.x + W * 0.5 - T * 0.5, g.z, T, D, H, base, false);
+        addCol(g.x, g.z, W + 2 * s, D + 2 * s, T, base + H, false);
+        addCol(g.x - 13 * s, g.z - D * 0.5 + T * 0.5, 2 * s, T, H, base, false);
+        addCol(g.x + 13 * s, g.z - D * 0.5 + T * 0.5, 2 * s, T, H, base, false);
+        addCol(g.x, g.z - D * 0.5 + 0.15 * s, 24 * s, 0.6 * s, 7 * s, base + 0.02, true);
+      }
+      window.__HF_GARAGE_COLS = GARAGE_COLS;
     }
 
     // Ligger punkten (kartenheter) på en landningsbana eller taxianslutning?
@@ -18903,9 +18990,12 @@ const ArchHelpers = {
     }
 
     // Alternativa målningar (covers) för belöningsplanen låses upp genom att flyga
-    // till en speciell ö – ön läggs till i spelet senare, så tills dess är de låsta.
-    const LIVERY_UNLOCK_ISLAND = null;
-    function isAltLiveryUnlocked() { return !!LIVERY_UNLOCK_ISLAND; }
+    // till den speciella ön (speciell-o) och landa där.
+    const LIVERY_UNLOCK_ISLAND = 'speciell-o';
+    function isAltLiveryUnlocked() {
+      const fs = window.FlightSystems;
+      return !!(fs && fs.state && fs.state.islandVisited);
+    }
 
     function selectAircraft(id) {
       if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
@@ -19729,7 +19819,7 @@ const ArchHelpers = {
         free.pos.y = Math.max(terrainH(free.pos.x, free.pos.z) + 4, free.pos.y);
         cam.position.copy(free.pos);
         cam.quaternion.setFromEuler(new THREE.Euler(free.pitch, free.yaw, 0, 'YXZ'));
-        updateSky(dt); airports.update(t); highways.update(dt);
+        updateSky(dt); airports.update(t); if (S.pos) airports.updateGarageDoors(S.pos.x / K, S.pos.z / K, dt); highways.update(dt);
         if (S.crashed) { S.crashT += dt; updateWreck(dt); updateCrashFx(dt); }
         updateFalling(dt);
         return;
@@ -19954,6 +20044,7 @@ const ArchHelpers = {
 
       updateSky(dt);
       airports.update(t);
+      airports.updateGarageDoors(S.pos.x / K, S.pos.z / K, dt);
       highways.update(dt);
       sfx.update(S.throttle, S.speed * 3.6, currentId, S.crashed);
     }
@@ -20309,6 +20400,10 @@ const ArchHelpers = {
   const AIRPORT_INCOME_PER_MIN = 1000;
   const AIRPORT_INCOME_CAP = 20000;
 
+  // Den speciella ön i kartans nedre vänstra hörn – att flyga dit låser upp
+  // de alternativa målningarna för belöningsplanen (se LIVERY_UNLOCK_ISLAND).
+  const ISLAND_AIRPORT_ID = 'speciell-o';
+
   const AIRCRAFT_DATA = {
     cessna: {
       name: 'Cessna 172',
@@ -20426,6 +20521,7 @@ const ArchHelpers = {
     },
     passengersFlown: 0,
     ownedAirports: {},
+    islandVisited: false,
     activeZone: null,
     insideAirport: null,
     route: []
@@ -20468,6 +20564,7 @@ const ArchHelpers = {
       }
     }
     if (Number.isFinite(saved.passengersFlown)) state.passengersFlown = saved.passengersFlown;
+    state.islandVisited = !!saved.islandVisited;
     state.ownedAirports = {};
     if (saved.ownedAirports) {
       // sessionPaid nollstalls: inkomsten maxas per spelomgang (session), inte per sparning
@@ -20500,6 +20597,7 @@ const ArchHelpers = {
     state.passengers.busPickup = false;
     state.passengersFlown = 0;
     state.ownedAirports = {};
+    state.islandVisited = false;
     state.activeZone = null;
     state.insideAirport = null;
     state.route = [];
@@ -20534,6 +20632,7 @@ const ArchHelpers = {
         paint: state.paint,
         upgrades: state.upgrades,
         passengersFlown: state.passengersFlown,
+        islandVisited: state.islandVisited,
         ownedAirports: Object.fromEntries(Object.entries(state.ownedAirports).map(([id, o]) => [id, o.runways])),
         savedAt: Date.now()
       }));
@@ -21424,6 +21523,12 @@ const ArchHelpers = {
       for (const ap of AIRPORTS) {
         if (Math.hypot(t.x - ap.center.x, t.z - ap.center.z) <= ap.drivableRadius) {
           currentAirport = ap;
+        }
+        // Belöning: alternativa målningar låses upp första gången man flyger till ön
+        if (ap.id === ISLAND_AIRPORT_ID && !state.islandVisited) {
+          state.islandVisited = true;
+          toast('🎁 Belöning upplåst: alternativa målningar! Byt stil i hangaren (K)');
+          saveState();
         }
         if (Math.hypot(t.x - ap.garage.x, t.z - ap.garage.z) <= ap.garage.radius) {
           foundZone = { type: 'garage', label: `${ap.name} – Garage`, airportId: ap.id };

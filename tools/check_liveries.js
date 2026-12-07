@@ -20,8 +20,8 @@ ok(game.includes("function buildSuperHornet(alt = false)"), 'buildSuperHornet ta
 ok(game.includes("function buildStealthBomber(alt = false)"), 'buildStealthBomber tar emot alt-målning');
 ok(game.includes("buildNorthropB2Spirit({ gearDown: true, altLivery: alt })"), 'buildStealthBomber skickar altLivery till B-2-modellen');
 ok(game.includes("createFA18SuperHornet(alt)"), 'buildSuperHornet skickar alt till F/A-18-modellen');
-ok(game.includes("const LIVERY_UNLOCK_ISLAND = null;"), 'LIVERY_UNLOCK_ISLAND finns (ön läggs till senare)');
-ok(game.includes("function isAltLiveryUnlocked() { return !!LIVERY_UNLOCK_ISLAND; }"), 'isAltLiveryUnlocked låser målningarna så länge ön saknas');
+ok(game.includes("const LIVERY_UNLOCK_ISLAND = 'speciell-o';"), 'LIVERY_UNLOCK_ISLAND pekar på den speciella ön (speciell-o)');
+ok(game.includes('return !!(fs && fs.state && fs.state.islandVisited);'), 'isAltLiveryUnlocked kräver att spelaren flygit till ön');
 ok(game.includes("if (st === 'alt' && !isAltLiveryUnlocked())"), 'setStyle spärrar alternativ målning medan ön saknas');
 ok(game.includes('🔒 Denna målning låses upp genom att flyga till en speciell ö'), 'svenskt låsmeddelande för ö-målningen');
 ok(game.includes("if (planeStyles[id] === 'alt' && !isAltLiveryUnlocked()) planeStyles[id] = 'std';"), 'säkerhetsåterställning till standard i selectAircraft');
@@ -111,11 +111,16 @@ if (sliceStart > 0 && sliceEnd > sliceStart) {
 
 // ============================ C. Låset beteende (statiskt med vm) ============================
 try {
-  const sb2 = { console };
+  const src = game.match(/const LIVERY_UNLOCK_ISLAND = 'speciell-o';[\s\S]*?\n    }/) [0].replace('\n    }', '\n}') +
+    '\nthis.__locked = isAltLiveryUnlocked();';
+  const sb2 = { console, window: {} };
   vm.createContext(sb2);
-  vm.runInContext(game.match(/const LIVERY_UNLOCK_ISLAND = null;[\s\S]*?function isAltLiveryUnlocked\(\) \{ return !!LIVERY_UNLOCK_ISLAND; \}/)[0] +
-    '\nthis.__locked = isAltLiveryUnlocked();', sb2);
-  ok(sb2.__locked === false, 'målningarna är låsta så länge ingen ö finns i spelet');
+  vm.runInContext(src, sb2);
+  ok(sb2.__locked === false, 'målningarna är låsta innan man besökt ön');
+  vm.runInContext('window.FlightSystems = { state: { islandVisited: true } }; this.__unlocked = isAltLiveryUnlocked();', sb2);
+  ok(sb2.__unlocked === true, 'målningarna låses upp efter besök på ön');
+  vm.runInContext('window.FlightSystems = { state: { islandVisited: false } }; this.__relocked = isAltLiveryUnlocked();', sb2);
+  ok(sb2.__relocked === false, 'målningarna förblir låsta utan ö-besök i state');
 } catch (e) {
   ok(false, 'låsfunktionen kunde inte testas: ' + e.message);
 }
