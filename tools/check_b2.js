@@ -15,7 +15,7 @@ function ok(c, m) { console.log((c ? 'OK  ' : 'FEL ') + m); if (!c) fails++; }
 ok(game.includes('function buildNorthropB2Spirit'), 'buildNorthropB2Spirit portad');
 ok(game.includes('function buildStealthBomber'), 'buildStealthBomber (flygmodell id 5) finns');
 ok(/5:\s*\{\s*cd0:\s*\.021/.test(game), 'SPECS[5] finns');
-ok(game.includes("id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : buildBoeing()"), 'selectAircraft bygger B-2 Spirit för id 5');
+ok(game.includes("id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : buildBoeing()"), 'selectAircraft bygger B-2 Spirit för id 5');
 ok(game.includes("if (id === 5 && !isB2Unlocked())"), 'selectAircraft spärrar id 5 utan Paris CDG-ägande');
 ok(/const B2_UNLOCK_AIRPORT = 'paris-cdg';/.test(game), 'block 1 låser mot paris-cdg');
 ok(game.includes('{ 1: 6.5, 2: 5.6, 3: 16.5, 4: 9, 5: 20 }'), 'byggnadskollisions-span har id 5');
@@ -30,14 +30,14 @@ ok(/const flareH = currentId === 3 \? 14 : currentId === 5 \? 12 : currentId ===
 ok(/currentId === 3 \|\| currentId === 5 \? 4 : 2/.test(game), 'explosionsskala för id 5');
 ok(/\{ 1: 0x64748b, 2: 0xf8fafc, 3: 0xf1f5f9, 4: 0x8d99a8, 5: 0x2b303a \}/.test(game), 'vrakfärg har id 5');
 ok(/let planeStyles = \{ 1: 'std', 2: 'std', 3: 'std', 4: 'std', 5: 'std' \};/.test(game), 'planeStyles har id 5');
-ok(/5: \{ std: 'Klassisk', hangar: 'USAF RAM' \}/.test(game), 'STYLE_NAMES har id 5');
+ok(/5: \{ std: 'Klassisk', hangar: 'USAF RAM', alt: 'Blå-grå Smyg' \}/.test(game), 'STYLE_NAMES har id 5');
 ok(game.includes('[1, 2, 3, 4, 5].forEach(n => { const b = $(\'btn\' + n);'), 'flygplans-knaphöjdpunkt täcker btn5');
 ok(/<button id="btn5" onclick="selectAircraft\(5\)">/.test(html), 'btn5 finns i HTML-menyn');
 ok(game.includes("if (id === 5) {\n        // Northrop B-2 Spirit"), 'getPlaneIconSVG har B-2-ikon');
 ok(game.includes("5: '5 · B-2 Spirit'"), 'menynamn för id 5');
 ok(game.includes("type === 'b2' ? 5 : 2"), 'GAME_BRIDGE.switchPlane mappar b2 -> id 5');
 ok(game.includes("currentId === 5 ? 'b2' : null"), 'GAME_BRIDGE.currentPlaneType mappar id 5 -> b2');
-ok(game.includes("id === 5 ? buildStealthBomber() : hangarLib.buildBoeing737()"), 'hangarstil för id 5 använder B-2-modellen');
+ok(game.includes("id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : hangarLib.buildBoeing737()"), 'hangarstil för id 5 använder B-2-modellen');
 
 // ============================ B. Modellen bygger med THREE-stubbar ============================
 const sliceStart = game.indexOf('function buildNorthropB2Spirit');

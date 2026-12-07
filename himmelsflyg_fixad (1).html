@@ -375,6 +375,7 @@
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="style-std" onclick="setStyle('std')" title="Stil (K)">Klassisk</button>
     <button id="style-hangar" onclick="setStyle('hangar')" title="Stil (K)">Gripen E Splinter</button>
+    <button id="style-alt" onclick="setStyle('alt')" title="Alternativ målning"></button>
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="mode-easy" onclick="setMode('easy')">Lätt</button>
     <button id="mode-adv" onclick="setMode('adv')">Avancerat</button>
@@ -12497,6 +12498,35 @@ const ArchHelpers = {
           ctx.fillText('MARINES · 08', 235, 315);
           ctx.fillStyle = '#bef264';
           ctx.fillRect(62, 412, 340, 14);
+        } else if (type === 'f18-tail-cag') {
+          // VFA-103 Jolly Rogers CAG svart stjärtfena med dödskalle & korslagda ben
+          ctx.fillStyle = '#11151c';
+          ctx.fillRect(0, 0, 512, 512);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(0, 36, 512, 28);
+          ctx.fillStyle = '#f8fafc';
+          ctx.beginPath();
+          ctx.arc(230, 195, 42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(206, 224, 48, 28);
+          ctx.fillStyle = '#11151c';
+          ctx.beginPath();
+          ctx.arc(214, 192, 10, 0, Math.PI * 2);
+          ctx.arc(246, 192, 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#f8fafc';
+          ctx.lineWidth = 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(155, 265);
+          ctx.lineTo(305, 330);
+          ctx.moveTo(305, 265);
+          ctx.lineTo(155, 330);
+          ctx.stroke();
+          ctx.fillStyle = '#facc15';
+          ctx.font = 'bold 46px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('AA · 103', 230, 405);
         }
 
         const tex = new THREE.CanvasTexture(canvas);
@@ -13300,7 +13330,7 @@ const ArchHelpers = {
       }
 
       // 6. V-STJÄRTFENOR, STABILATORER & DORSAL LUFTBROMS
-      const tailTex = F18_TEXTURES.getDecal('f18-tail-std');
+      const tailTex = F18_TEXTURES.getDecal(isCAG ? 'f18-tail-cag' : 'f18-tail-std');
       const vTailMat = new THREE.MeshStandardMaterial({ map: tailTex, roughness: 0.36, metalness: 0.42 });
 
       const finGeo = buildLoftedAirfoilSurface({
@@ -13447,8 +13477,8 @@ const ArchHelpers = {
     // ============================================================================
     // FLYGMODELL 4: F/A-18E SUPER HORNET (LÅSES UPP GENOM ATT KÖPA ARLANDA)
     // ============================================================================
-    function buildSuperHornet() {
-      const p = createFA18SuperHornet(false);
+    function buildSuperHornet(alt = false) {
+      const p = createFA18SuperHornet(alt);
       const g = p.root;
       g.userData = {
         id: 4, name: 'F/A-18E Super Hornet', canShoot: false, retractable: true,
@@ -13900,11 +13930,12 @@ const ArchHelpers = {
       bumpMap: textures.bumpMap,
       bumpScale: 0.012,
       roughness: 0.82,
-      metalness: 0.16
+      metalness: 0.16,
+      color: cfg.altLivery ? 0x8a94a6 : 0xffffff
     });
 
     const ramEdgeMat = new THREE.MeshStandardMaterial({
-      color: 0x4b5362,
+      color: cfg.altLivery ? 0x5d6a82 : 0x4b5362,
       roughness: 0.65,
       metalness: 0.22
     });
@@ -14694,8 +14725,8 @@ const ArchHelpers = {
     // ============================================================================
     // FLYGMODELL 5: NORTHROP B-2 SPIRIT (LÅSES UPP GENOM ATT KÖPA PARIS CDG)
     // ============================================================================
-    function buildStealthBomber() {
-      const g = buildNorthropB2Spirit({ gearDown: true });
+    function buildStealthBomber(alt = false) {
+      const g = buildNorthropB2Spirit({ gearDown: true, altLivery: alt });
       g.userData = Object.assign(g.userData, {
         id: 5, name: 'Northrop B-2 Spirit', canShoot: false, retractable: true,
         mass: 152600, area: 478, maxThrust: 308000, vMax: 320, gears: [70, 160, 300, 700, 1100, 1600],
@@ -18709,14 +18740,14 @@ const ArchHelpers = {
       1: { std: 'Klassisk', hangar: 'Gripen E Splinter' },
       2: { std: 'Klassisk', hangar: 'SE-KLM Skyhawk' },
       3: { std: 'Klassisk', hangar: 'Nordic Airways' },
-      4: { std: 'Klassisk', hangar: 'US Navy Grey' },
-      5: { std: 'Klassisk', hangar: 'USAF RAM' }
+      4: { std: 'Klassisk', hangar: 'US Navy Grey', alt: 'Jolly Rogers CAG' },
+      5: { std: 'Klassisk', hangar: 'USAF RAM', alt: 'Blå-grå Smyg' }
     };
     let planeStyles = { 1: 'std', 2: 'std', 3: 'std', 4: 'std', 5: 'std' };
     try { Object.assign(planeStyles, JSON.parse(localStorage.getItem('hf-styles') || '{}')); } catch (e) {}
     function applyHangarStyle(id, orig) {
       if (!hangarLib) hangarLib = createHangarLibrary();
-      const h = id === 1 ? hangarLib.buildGripenE() : id === 2 ? hangarLib.buildCessna172() : id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : hangarLib.buildBoeing737();
+      const h = id === 1 ? hangarLib.buildGripenE() : id === 2 ? hangarLib.buildCessna172() : id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : hangarLib.buildBoeing737();
       const o = orig.userData, u = h.userData;
       h.userData = Object.assign({}, o, {
         gearHeight: u.gearHeight,
@@ -18735,10 +18766,18 @@ const ArchHelpers = {
     }
     function updateStyleButtons() {
       const n = STYLE_NAMES[currentId];
-      ['std', 'hangar'].forEach(k => { const b = document.getElementById('style-' + k); if (b) { b.textContent = n[k]; b.classList.toggle('active', planeStyles[currentId] === k); } });
+      ['std', 'hangar', 'alt'].forEach(k => {
+        const b = document.getElementById('style-' + k);
+        if (!b) return;
+        if (!n[k]) { b.style.display = 'none'; return; }
+        b.style.display = '';
+        b.textContent = n[k];
+        b.classList.toggle('active', planeStyles[currentId] === k);
+      });
       refreshMenuPlaneIcons();
     }
     function setStyle(st) {
+      if (st === 'alt' && !isAltLiveryUnlocked()) { msg('🔒 Denna målning låses upp genom att flyga till en speciell ö (kommer snart)!', 2800); return; }
       planeStyles[currentId] = st;
       try { localStorage.setItem('hf-styles', JSON.stringify(planeStyles)); } catch (e) {}
       selectAircraft(currentId);
@@ -18748,6 +18787,7 @@ const ArchHelpers = {
     // Liten vektorbild (SVG) för respektive flygplan & stil
     function getPlaneIconSVG(id, style = 'std', cls = '') {
       const hangar = style === 'hangar';
+      const alt = style === 'alt';
       if (id === 1) {
         // JAS 39 Gripen E
         const hull = hangar ? '#64748b' : '#94a3b8';
@@ -18762,7 +18802,7 @@ const ArchHelpers = {
       }
       if (id === 5) {
         // Northrop B-2 Spirit (flygande vinge)
-        const hull = hangar ? '#3a414d' : '#4b5362';
+        const hull = alt ? '#5d6a82' : hangar ? '#3a414d' : '#4b5362';
         return `<svg class="${cls}" viewBox="0 0 64 36" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M32 12 L50 21 L50 25 L38 22 L36 27 L28 27 L26 22 L14 25 L14 21 Z" fill="${hull}" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/>
           <path d="M32 12 L34.5 20 L29.5 20 Z" fill="#161920"/>
@@ -18773,7 +18813,7 @@ const ArchHelpers = {
       }
       if (id === 4) {
         // F/A-18E Super Hornet
-        const hull = hangar ? '#7c8798' : '#8d99a8';
+        const hull = alt ? '#11151c' : hangar ? '#7c8798' : '#8d99a8';
         return `<svg class="${cls}" viewBox="0 0 64 36" fill="none" xmlns="http://www.w3.org/2000/svg">
           <polygon points="32,3 34,9 39,13 45,20 44,24 36,20 35,26 40,31 24,31 29,26 28,20 20,24 19,20 25,13 30,9" fill="${hull}" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/>
           <polygon points="32,8 34.5,16 29.5,16" fill="#334155"/>
@@ -18862,12 +18902,18 @@ const ArchHelpers = {
       return !!(fs && fs.state && fs.state.ownedAirports && fs.state.ownedAirports[B2_UNLOCK_AIRPORT]);
     }
 
+    // Alternativa målningar (covers) för belöningsplanen låses upp genom att flyga
+    // till en speciell ö – ön läggs till i spelet senare, så tills dess är de låsta.
+    const LIVERY_UNLOCK_ISLAND = null;
+    function isAltLiveryUnlocked() { return !!LIVERY_UNLOCK_ISLAND; }
+
     function selectAircraft(id) {
       if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
       if (id === 5 && !isB2Unlocked()) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
       currentId = id;
+      if (planeStyles[id] === 'alt' && !isAltLiveryUnlocked()) planeStyles[id] = 'std';
       if (plane) scene.remove(plane);
-      plane = id === 1 ? buildFighterJet() : id === 2 ? buildSmallPlane() : id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : buildBoeing();
+      plane = id === 1 ? buildFighterJet() : id === 2 ? buildSmallPlane() : id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : buildBoeing();
       if (planeStyles[id] === 'hangar') plane = applyHangarStyle(id, plane);
       plane.traverse(o => { if (o.isMesh) o.castShadow = true; });
       P = plane.userData; spec = SPECS[id];
