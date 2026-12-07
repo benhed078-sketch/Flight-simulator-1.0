@@ -1203,14 +1203,19 @@
           });
         }
         for (const city of EUROPE_DATA.cities) {
+          // Stockholm 10x: platsen vals i MODUL 3.8 och staden behöver en låg,
+          // jämn kustslätt i nivå med modellens vattenyta under hela plattan.
+          const sto = city.name === 'Stockholm' && city.flatElevation !== undefined;
           this.flatZones.push({
             x: city.x,
             z: city.z,
-            elevation: null, // Behåll naturlig lokal höjd men plana ut byggnadskärnan
-            innerR: city.radius * 0.78,
+            elevation: sto ? city.flatElevation : null, // Behåll naturlig lokal höjd men plana ut byggnadskärnan
+            innerR: city.radius * (sto ? 0.98 : 0.78),
             outerR: city.radius * 1.38
           });
         }
+        this.stockholmCity = EUROPE_DATA.cities.find(c => c.name === 'Stockholm') || null;
+        this.stockholmStream = EUROPE_DATA.rivers.find(r => r.name === 'Stockholms ström') || null;
       }
 
       blob(x, z, cx, cz, rx, rz, weight = 1.0, angle = 0) {
@@ -1345,12 +1350,13 @@
         h += this.blob(x, z, -2850, 2920, 780, 180, 1.0, -0.18) * (22 + ridge * 48);
         h += this.blob(x, z, -4380, -2680, 320, 180, 1.0, -0.10) * (20 + ridge * 44);
 
-        // Europas stora floder skärs ut i landskapet
+        // Europas stora floder skärs ut i landskapet (Stockholms ström djupare
+        // så att ån syns som vatten även genom högre terräng)
         for (const rv of EUROPE_DATA.rivers) {
           const d = MathUtils.distToPolyline(x, z, rv.points);
           if (d < rv.width * 2.1) {
             const cut = 1.0 - MathUtils.smoothstep(rv.width * 0.4, rv.width * 2.1, d);
-            h = MathUtils.lerp(h, -1.2, cut * 0.85);
+            h = rv.deep ? MathUtils.lerp(h, -3.5, cut) : MathUtils.lerp(h, -1.2, cut * 0.85);
           }
         }
 
@@ -1408,6 +1414,21 @@
         return h !== undefined ? h : best;
       }
 
+      // Stockholms ström skärs fram ÖVER stadszonerna (med mjuk ramp vid
+      // stadsplattans kant) så att ån syns ända fram till staden och rinner
+      // vidare ut genom kartan på båda sidor.
+      carveStockholmStream(h, x, z) {
+        const rv = this.stockholmStream, city = this.stockholmCity;
+        if (!rv || !city) return h;
+        const d = MathUtils.distToPolyline(x, z, rv.points);
+        if (d >= rv.width * 2.1) return h;
+        const plateR = 70 * STOCKHOLM_MODEL_SCALE;
+        const rim = MathUtils.smoothstep(plateR * 0.96, plateR * 1.06, Math.hypot(x - city.x, z - city.z));
+        if (rim <= 0) return h;
+        const cut = (1.0 - MathUtils.smoothstep(rv.width * 0.4, rv.width * 2.1, d)) * rim;
+        return MathUtils.lerp(h, -3.5, cut);
+      }
+
       getHeight(x, z) {
         // Hela flygplatsområdet ska vara en enda horisontell terrass.
         // Returnera samma höjd även i banornas inflygningsskydd när punkten
@@ -1416,6 +1437,7 @@
           if (Math.hypot(x - zone.x, z - zone.z) <= zone.innerR) return zone.elevation;
         }
         let h = this.getHeightNoCorridor(x, z);
+        h = this.carveStockholmStream(h, x, z);
         return this.corridorLimit(x, z, h);
       }
 
@@ -1532,6 +1554,82 @@
 
     function s_sin(a) { return Math.sin(a); }
     function h_isSnow(height, detail) { return height > 48 && (height + detail * 45) > 48; }
+
+    // =====================================================================
+    // MODUL 3.8: STOCKHOLM 10x — SKALA, PLACERING MED KROCKFÖRSÖK & STRÖM
+    // Första försöket sker på EUROPE_DATA-positionen. Krockar den 10x större
+    // staden (plattan är 70 * skalningsenheter i radien) med en flygplats,
+    // annan stad eller landmärke flyttas den utåt i ringar tills en
+    // kollisionsfri kustnära landplats hittas. Strömmen (ån) läggs sedan in
+    // i EUROPE_DATA.rivers och rinner ut genom kartan öster- och västerut.
+    // =====================================================================
+    const STOCKHOLM_MODEL_SCALE = 6.2; // 10x större än tidigare 0.62
+
+    function resolveStockholmPlacement(data, probe, s) {
+      const city = data.cities.find(c => c.name === 'Stockholm');
+      if (!city) return null;
+      const plateR = 70 * s;
+      const collides = (x, z) => {
+        for (const ap of data.airports) {
+          let flatR = ap.flattenRadius || 0;
+          for (const rw of ap.runways) flatR = Math.max(flatR, Math.hypot(rw.ox, rw.oz) + rw.length * 0.5 + rw.width + 55);
+          if (Math.hypot(x - ap.x, z - ap.z) < flatR + plateR + 60) return true;
+        }
+        for (const c of data.cities) {
+          if (c === city) continue;
+          if (Math.hypot(x - c.x, z - c.z) < plateR + c.radius + 20) return true;
+        }
+        for (const lm of data.landmarks) if (Math.hypot(x - lm.x, z - lm.z) < plateR * 0.5 + 30) return true;
+        return false;
+      };
+      const siteOk = (x, z, maxRaw) => {
+        const hc = probe.getRawHeight(x, z);
+        if (hc < 0.6 || hc > maxRaw) return false;
+        for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+          if (probe.getRawHeight(x + sx * plateR * 0.8, z + sz * plateR * 0.8) < -0.05) return false;
+        }
+        return true;
+      };
+      let moved = false;
+      if (collides(city.x, city.z)) {
+        outer:
+        for (let pass = 0; pass < 3; pass++) {
+          const maxRaw = pass === 0 ? 2.5 : pass === 1 ? 6 : 14;
+          for (let r = plateR + 320; r <= 5400; r += 260) {
+            for (let a = 0; a < 16; a++) {
+              const ang = a * Math.PI / 8 + r * 0.0013;
+              const x = city.x + Math.cos(ang) * r;
+              const z = city.z + Math.sin(ang) * r;
+              if (Math.abs(x) > 5400 || Math.abs(z) > 3700) continue;
+              if (collides(x, z) || !siteOk(x, z, maxRaw)) continue;
+              city.x = Math.round(x);
+              city.z = Math.round(z);
+              moved = true;
+              break outer;
+            }
+          }
+        }
+      }
+      const rawCenter = Math.max(0.6, probe.getRawHeight(city.x, city.z));
+      city.radius = Math.round(plateR * 1.12);
+      city.flatElevation = Math.min(2.5, Math.max(0.85, rawCenter));
+      if (!data.rivers.some(rv => rv.name === 'Stockholms ström')) {
+        const zS = city.z - 23; // strömmens centrum (n ≈ 0.5 i modellen)
+        data.rivers.push({
+          name: 'Stockholms ström',
+          width: 30,
+          deep: true,
+          points: [
+            [city.x - 2900, zS + 240], [city.x - 2100, zS + 150], [city.x - 1300, zS + 190],
+            [city.x - 620, zS + 110], [city.x - 200, zS + 30], [city.x, zS],
+            [city.x + 230, zS - 58], [city.x + 800, zS - 85], [city.x + 1500, zS - 140],
+            [city.x + 2200, zS - 110], [city.x + 2900, zS - 160]
+          ]
+        });
+      }
+      return { x: city.x, z: city.z, radius: city.radius, flatElevation: city.flatElevation, moved };
+    }
+    // MODUL 3.8 SLUT
 
     /**
      * =========================================================================
@@ -9241,8 +9339,8 @@ const ArchHelpers = {
     // Vägnät med motorvägar/avenyer/stadsgator, cirkulationsplatser, broar,
     // järnväg, rörlig trafik (bilar, bussar, tåg, färjor), 7 arkitekturstilar
     // och 27 landmärkeskolliderare. Skala: 1 km = 7.4 modellenheter.
+    // (STOCKHOLM_MODEL_SCALE 10x ligger i MODUL 3.8 tillsammans med placeringen.)
     // =====================================================================
-    const STOCKHOLM_MODEL_SCALE = 0.62;
     const createStockholmCityModel = (function () {
     const STOCKHOLM_SC = 7.4;
     const STOCKHOLM_ROADS = [
@@ -9731,11 +9829,27 @@ const ArchHelpers = {
 
       const posAttr = terrainGeo.attributes.position;
       const colors = new Float32Array(posAttr.count * 3);
-      const colPark = new THREE.Color(0x5da04a);
       const colUrban = new THREE.Color(0xd6d0c4);
       const colQuay = new THREE.Color(0xe7e2d8);
       const colBed = new THREE.Color(0x091f24);
+      // Samma gräs som spelterrängen: biome-färgerna ur getBiomeColor (taiga,
+      // skog och centraleuropeiska fält) utan detaljbrus.
+      const colTaiga = new THREE.Color(0.24, 0.39, 0.16);
+      const colForest = new THREE.Color(0.34, 0.49, 0.19);
       const tmpC = new THREE.Color();
+      const grassColor = (wx, wz, out) => {
+        const fp = MathUtils.noise2D(wx * 0.022, wz * 0.022);
+        if (wz < -950) {
+          out.copy(fp > 0.46 ? colForest : colTaiga);
+        } else if (fp > 0.66) {
+          out.setRGB(0.34, 0.48, 0.19);
+        } else if (fp < 0.28) {
+          out.setRGB(0.22, 0.39, 0.17);
+        } else {
+          out.setRGB(0.42, 0.56, 0.22);
+        }
+        return out;
+      };
 
       for (let i = 0; i < posAttr.count; i++) {
         const vx = posAttr.getX(i);
@@ -9746,7 +9860,7 @@ const ArchHelpers = {
         if (h < 0.8) {
           tmpC.copy(colBed);
         } else if (isProtectedParkOrLandmark(vx, vz)) {
-          tmpC.copy(colPark);
+          grassColor(root.position.x + vx * STOCKHOLM_MODEL_SCALE, root.position.z + vz * STOCKHOLM_MODEL_SCALE, tmpC);
         } else if (h < 1.65) {
           tmpC.copy(colQuay);
         } else {
@@ -9759,7 +9873,9 @@ const ArchHelpers = {
       terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
       terrainGeo.computeVertexNormals();
 
-      const grassTex = createGrassTexture();
+      // Neutral grå kornighet (samma textur som spelterrängen) så att
+      // gräsfärgen blir identisk med det allmänna gräset.
+      const grassTex = TextureFactory.createTerrainGrainTexture();
       const terrainMesh = new THREE.Mesh(
         terrainGeo,
         new THREE.MeshStandardMaterial({
@@ -13234,15 +13350,16 @@ const ArchHelpers = {
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
     }
 
-    // Ersätter det prosedurala Stockholm-rutnätet med MODUL 3.7-modellen,
-    // placerad på stadens anchor en bit från Arlanda (ESSA).
+    // Ersätter det prosedurala Stockholm-rutnätet med MODUL 3.7-modellen
+    // (10x, placerad av resolveStockholmPlacement i MODUL 3.8).
     CitiesAndLandmarks.prototype.buildStockholmCity = function () {
       const city = EUROPE_DATA.cities.find(c => c.name === 'Stockholm');
       if (!city) return;
       const s = STOCKHOLM_MODEL_SCALE;
-      const groundH = Math.max(1.5, this.geography.getHeight(city.x, city.z));
+      const groundH = city.flatElevation !== undefined ? city.flatElevation : this.geography.getHeight(city.x, city.z);
+      const y0 = groundH - 0.8 * s + 0.25; // vattenytan 0.25 över den plana spelmarken
       const group = new THREE.Group();
-      group.position.set(city.x, groundH - 0.8 * s, city.z); // vattenytan flush med spelmarken
+      group.position.set(city.x, y0, city.z);
       group.scale.setScalar(s);
       const data = createStockholmCityModel(group);
       this.scene.add(group);
@@ -13254,7 +13371,7 @@ const ArchHelpers = {
         if (this.geography.inRunwayProtection(wx, wz, 30)) return;
         BUILDINGS.push({
           x: wx * K, z: wz * K, hw: fw * s * K / 2, hd: fd * s * K / 2, h: fh * s * K,
-          base: (groundH - 0.8 * s + fbase * s) * K, rot: frot, cls: 0, idx: -1, alive: true,
+          base: (y0 + fbase * s) * K, rot: frot, cls: 0, idx: -1, alive: true,
           rad: Math.hypot(fw, fd) * s * K / 2, col: 0xcbd5e1, roof: null, static: true
         });
       };
@@ -17628,6 +17745,7 @@ const ArchHelpers = {
     (async () => {
       const prog = (p, s) => { $('lbar').style.width = p + '%'; $('lstat').textContent = s; return new Promise(r => setTimeout(r, 20)); };
       await prog(12, 'Skapar 5× större Europaterräng & kustlinjer (Grönland till Kaspiska havet)…');
+      resolveStockholmPlacement(EUROPE_DATA, new EuropeGeography(), STOCKHOLM_MODEL_SCALE);
       geo = new EuropeGeography();
       buildTerrain();
       await prog(45, 'Bygger 18 europeiska flygplatser, inflygningskorridorer & tunnlar…');
