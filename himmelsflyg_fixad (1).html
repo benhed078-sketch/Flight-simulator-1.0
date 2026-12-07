@@ -370,6 +370,7 @@
     <button id="btn1" onclick="selectAircraft(1)">1 · JAS 39 Gripen E</button>
     <button id="btn2" onclick="selectAircraft(2)">2 · Cessna 172S</button>
     <button id="btn3" onclick="selectAircraft(3)">3 · Boeing 737-800</button>
+    <button id="btn4" onclick="selectAircraft(4)">4 · F/A-18 Super Hornet (belöning)</button>
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="style-std" onclick="setStyle('std')" title="Stil (K)">Klassisk</button>
     <button id="style-hangar" onclick="setStyle('hangar')" title="Stil (K)">Gripen E Splinter</button>
@@ -12455,6 +12456,1011 @@ const ArchHelpers = {
     }
 
     // ============================================================================
+    // MODUL 4A: F/A-18E SUPER HORNET (BELÖNINGSPLAN FÖR ARLANDA-ÄGARE)
+    // Portad från fristående modell-demo: loftat skrov, NACA-vingprofiler,
+    // utfällbart landningsställ och tv afterbrännkammare per motor.
+    // ============================================================================
+
+    // Procedurala texturer för dekaler, panel-linjer & däckmönster
+    const F18_TEXTURES = {
+      _cache: {},
+      getDecal(type) {
+        if (this._cache[type]) return this._cache[type];
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        if (type === 'f18-tail-std') {
+          // US Navy / USMC Low-Vis Tactical Grey med väderbitning & stjärtkod
+          ctx.fillStyle = '#8b97a6';
+          ctx.fillRect(0, 0, 512, 512);
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.16)';
+          ctx.fillRect(24, 90, 210, 390);
+          ctx.fillRect(265, 130, 210, 340);
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.38)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(18, 86, 476, 405);
+          ctx.beginPath();
+          ctx.moveTo(355, 70);
+          ctx.lineTo(355, 495);
+          ctx.stroke();
+
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(0, 32, 512, 24);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+          ctx.font = 'bold 92px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('DC', 225, 235);
+          ctx.font = 'bold 34px monospace';
+          ctx.fillText('MARINES · 08', 235, 315);
+          ctx.fillStyle = '#bef264';
+          ctx.fillRect(62, 412, 340, 14);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.anisotropy = 4;
+        this._cache[type] = tex;
+        return tex;
+      },
+
+      getSkin(type) {
+        if (this._cache[type]) return this._cache[type];
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        if (type === 'f18-hull' || type === 'f18-wing') {
+          ctx.fillStyle = type === 'f18-wing' ? '#95a1b0' : '#8d99a8';
+          ctx.fillRect(0, 0, 512, 512);
+
+          // Väderbitna panelvariationer
+          for (let y = 0; y < 512; y += 64) {
+            for (let x = 0; x < 512; x += 64) {
+              const shade = ((x * 7 + y * 13) % 5) * 4;
+              ctx.fillStyle = `rgba(30, 41, 59, ${0.03 + shade * 0.006})`;
+              ctx.fillRect(x + 2, y + 2, 60, 60);
+              ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x, y, 64, 64);
+            }
+          }
+
+          if (type === 'f18-wing') {
+            // Roderytor & low-vis nationalitetsmärke (Star & Bar)
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(0, 390);
+            ctx.lineTo(512, 390);
+            ctx.moveTo(340, 0);
+            ctx.lineTo(340, 512);
+            ctx.stroke();
+
+            ctx.fillStyle = 'rgba(30, 41, 59, 0.55)';
+            ctx.fillRect(140, 215, 180, 26);
+            ctx.beginPath();
+            ctx.arc(230, 228, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#95a1b0';
+            ctx.beginPath();
+            ctx.arc(230, 228, 25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (type === 'tire-tread') {
+          // Flygplansdäck med längsgående mönsterspår
+          ctx.fillStyle = '#15181e';
+          ctx.fillRect(0, 0, 512, 512);
+          ctx.fillStyle = '#090b0e';
+          for (const gx of [110, 185, 256, 327, 402]) {
+            ctx.fillRect(gx - 10, 0, 20, 512);
+          }
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+          for (let y = 0; y < 512; y += 16) {
+            ctx.fillRect(0, y, 512, 4);
+          }
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 4;
+        this._cache[type] = tex;
+        return tex;
+      }
+    };
+
+    function createAviationWheel(options = {}) {
+      const {
+        radius = 0.34,
+        width = 0.22,
+        rimRadius = 0.17,
+        rimColor = 0xe2e8f0
+      } = options;
+
+      const wheelGroup = new THREE.Group();
+      const halfW = width * 0.5;
+
+      // Profilerad däcksektion via LatheGeometry (rundade däcksidor + plan slitbana)
+      const pts = [
+        new THREE.Vector2(rimRadius, -halfW * 0.78),
+        new THREE.Vector2(rimRadius + (radius - rimRadius) * 0.45, -halfW * 0.98),
+        new THREE.Vector2(radius * 0.96, -halfW * 0.92),
+        new THREE.Vector2(radius, -halfW * 0.62),
+        new THREE.Vector2(radius, halfW * 0.62),
+        new THREE.Vector2(radius * 0.96, halfW * 0.92),
+        new THREE.Vector2(rimRadius + (radius - rimRadius) * 0.45, halfW * 0.98),
+        new THREE.Vector2(rimRadius, halfW * 0.78)
+      ];
+
+      const tireGeo = new THREE.LatheGeometry(pts, 32);
+      tireGeo.rotateZ(Math.PI * 0.5);
+      const tireMat = new THREE.MeshStandardMaterial({
+        map: F18_TEXTURES.getSkin('tire-tread'),
+        color: 0x1e222a,
+        roughness: 0.78,
+        metalness: 0.08
+      });
+      const tireMesh = new THREE.Mesh(tireGeo, tireMat);
+
+      // Lättmetallfälg med navkapsel & 8 hjulbultar
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: rimColor,
+        roughness: 0.25,
+        metalness: 0.78
+      });
+      const darkHubMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.35,
+        metalness: 0.85
+      });
+
+      const rimMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(rimRadius * 1.02, rimRadius * 1.02, width * 0.82, 24),
+        rimMat
+      );
+      rimMesh.rotation.z = Math.PI * 0.5;
+
+      const hubCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(rimRadius * 0.38, rimRadius * 0.42, width * 0.92, 16),
+        darkHubMat
+      );
+      hubCap.rotation.z = Math.PI * 0.5;
+      rimMesh.add(hubCap);
+
+      for (let b = 0; b < 8; b++) {
+        const ang = (b / 8) * Math.PI * 2;
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, width * 0.86, 8), darkHubMat);
+        bolt.rotation.z = Math.PI * 0.5;
+        bolt.position.set(0, Math.cos(ang) * rimRadius * 0.66, Math.sin(ang) * rimRadius * 0.66);
+        rimMesh.add(bolt);
+      }
+
+      // Ventilerad bromsskiva på insidan
+      const rotor = new THREE.Mesh(
+        new THREE.CylinderGeometry(rimRadius * 0.88, rimRadius * 0.88, width * 0.16, 20),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.32, metalness: 0.90 })
+      );
+      rotor.rotation.z = Math.PI * 0.5;
+
+      wheelGroup.add(tireMesh, rimMesh, rotor);
+      return wheelGroup;
+    }
+
+    /**
+     * Bygger en äkta NACA-vingprofil (loftad 3D-vinge med rundad framkant,
+     * välvd översida, spetsig bakkant och valfri kordaförändring i spets).
+     */
+    function buildLoftedAirfoilSurface(options) {
+      const {
+        span,
+        rootChord,
+        tipChord,
+        sweepZ,
+        dihedralY = 0,
+        rootThickness = 0.085,
+        tipThickness = 0.055,
+        camber = 0.018,
+        symmetric = false,
+        spanSegs = 14,
+        chordSegs = 28
+      } = options;
+
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      const profilePts = [];
+      for (let i = 0; i <= chordSegs; i++) {
+        const u = i / chordSegs;
+        const xc = 0.5 * (1 - Math.cos(Math.PI * u));
+        const yt = 5 * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * Math.pow(xc, 3) - 0.1036 * Math.pow(xc, 4));
+        const yc = symmetric ? 0 : camber * Math.sin(Math.PI * xc);
+        profilePts.push({ xc, yNorm: yc + yt });
+      }
+      for (let i = chordSegs - 1; i >= 0; i--) {
+        const u = i / chordSegs;
+        const xc = 0.5 * (1 - Math.cos(Math.PI * u));
+        const yt = 5 * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * Math.pow(xc, 3) - 0.1036 * Math.pow(xc, 4));
+        const yc = symmetric ? 0 : camber * Math.sin(Math.PI * xc);
+        profilePts.push({ xc, yNorm: yc - yt });
+      }
+
+      const ringCount = profilePts.length;
+      for (let s = 0; s <= spanSegs; s++) {
+        const t = s / spanSegs;
+        const x = t * span;
+        const chord = rootChord + (tipChord - rootChord) * t;
+        const thick = rootThickness + (tipThickness - rootThickness) * t;
+        const leZ = t * sweepZ;
+        const baseY = t * dihedralY;
+
+        for (let p = 0; p < ringCount; p++) {
+          const pt = profilePts[p];
+          const z = leZ + pt.xc * chord;
+          const y = baseY + pt.yNorm * thick * chord;
+          positions.push(x, y, z);
+          uvs.push(pt.xc, t);
+        }
+      }
+
+      for (let s = 0; s < spanSegs; s++) {
+        for (let p = 0; p < ringCount - 1; p++) {
+          const a = s * ringCount + p;
+          const b = (s + 1) * ringCount + p;
+          const c = (s + 1) * ringCount + (p + 1);
+          const d = s * ringCount + (p + 1);
+          indices.push(a, b, d, b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    /**
+     * =========================================================================
+     * 3D-MODELL 1: BOEING F/A-18E SUPER HORNET (MUSEUMSKVALITET)
+     * Kontinuerligt loftat skrov, NACA-vingprofiler, utfällbar lufttankningsbom,
+     * dorsal luftbroms, S-kurvade LEX-strakes, beväpning & riktiga hjul.
+     * =========================================================================
+     */
+
+    function createFA18SuperHornet(isCAG = false) {
+      const root = new THREE.Group();
+
+      const hullTex = F18_TEXTURES.getSkin('f18-hull');
+      const wingTex = F18_TEXTURES.getSkin('f18-wing');
+
+      const upperGrey = new THREE.MeshStandardMaterial({
+        map: hullTex,
+        color: isCAG ? 0x9aa3af : 0xd5dee8,
+        roughness: 0.37,
+        metalness: 0.42
+      });
+      const wingMat = new THREE.MeshStandardMaterial({
+        map: wingTex,
+        color: isCAG ? 0x9aa3af : 0xdbe3ed,
+        roughness: 0.35,
+        metalness: 0.42
+      });
+      const lowerGrey = new THREE.MeshStandardMaterial({
+        color: 0xa6b2c2,
+        roughness: 0.39,
+        metalness: 0.38
+      });
+      const darkTrim = new THREE.MeshStandardMaterial({
+        color: isCAG ? 0x11151c : 0x242e3b,
+        roughness: 0.40,
+        metalness: 0.50
+      });
+      const titanium = new THREE.MeshStandardMaterial({
+        color: 0x475569,
+        roughness: 0.24,
+        metalness: 0.88
+      });
+      const goldWindscreenMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd99b26,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.14,
+        roughness: 0.04,
+        metalness: 0.45,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
+        transparent: true,
+        opacity: 0.72
+      });
+      const rearCanopyMat = new THREE.MeshPhysicalMaterial({
+        color: 0xb8ccd8,
+        roughness: 0.04,
+        metalness: 0.15,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
+        transparent: true,
+        opacity: 0.42
+      });
+      const missileWhite = new THREE.MeshStandardMaterial({ color: 0xeff4f9, roughness: 0.30, metalness: 0.32 });
+      const bombOlive = new THREE.MeshStandardMaterial({ color: 0x3b4739, roughness: 0.44, metalness: 0.42 });
+      const seekerMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.08, metalness: 0.94 });
+      const strutMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.70 });
+      const chromeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.10, metalness: 0.96 });
+      const slimeMat = new THREE.MeshBasicMaterial({ color: 0xbef264 });
+
+      const airframe = new THREE.Group();
+      airframe.position.y = 1.48;
+      root.add(airframe);
+
+      // 1. KONTINUERLIGT LOFTAT FLYGPLANSSKROV
+      const stations = [
+        [-7.36, -0.02, 0.010, 0.010, 0.010, 0.0],
+        [-7.00, -0.01, 0.092, 0.090, 0.085, 0.0],
+        [-6.45,  0.00, 0.205, 0.195, 0.180, 0.0],
+        [-5.78,  0.02, 0.315, 0.295, 0.265, 0.0],
+        [-5.08,  0.04, 0.415, 0.375, 0.320, 0.0],
+        [-4.38,  0.06, 0.495, 0.435, 0.355, 0.02],
+        [-3.65,  0.05, 0.560, 0.410, 0.375, 0.04],
+        [-2.85,  0.04, 0.620, 0.400, 0.390, 0.06],
+        [-2.05,  0.05, 0.700, 0.435, 0.405, 0.10],
+        [-1.25,  0.06, 0.840, 0.470, 0.420, 0.16],
+        [-0.35,  0.07, 0.960, 0.485, 0.430, 0.24],
+        [ 0.65,  0.07, 1.020, 0.480, 0.435, 0.34],
+        [ 1.65,  0.06, 1.000, 0.455, 0.420, 0.46],
+        [ 2.55,  0.04, 0.940, 0.425, 0.405, 0.58],
+        [ 3.35,  0.02, 0.880, 0.395, 0.385, 0.68],
+        [ 3.72,  0.02, 0.840, 0.375, 0.370, 0.72]
+      ];
+
+      const radialSegs = 56;
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      for (let s = 0; s < stations.length; s++) {
+        const [z, yc, hw, th, bh, twin] = stations[s];
+        const vCoord = (z + 7.36) / 11.1;
+        for (let r = 0; r <= radialSegs; r++) {
+          const theta = (r / radialSegs) * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+
+          const lobeDip = twin * 0.22 * Math.cos(theta * 2) * (sinT > 0 ? 1.0 : 0.65);
+          const x = cosT * hw;
+          const yScale = sinT >= 0 ? th : bh;
+          const y = yc + sinT * yScale * (1.0 - lobeDip);
+
+          positions.push(x, y, z);
+          uvs.push(r / radialSegs, vCoord);
+        }
+      }
+
+      const ringStride = radialSegs + 1;
+      for (let s = 0; s < stations.length - 1; s++) {
+        for (let r = 0; r < radialSegs; r++) {
+          const a = s * ringStride + r;
+          const b = (s + 1) * ringStride + r;
+          const c = (s + 1) * ringStride + (r + 1);
+          const d = s * ringStride + (r + 1);
+          indices.push(a, d, b, b, d, c);
+        }
+      }
+
+      const fuselageGeo = new THREE.BufferGeometry();
+      fuselageGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      fuselageGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      fuselageGeo.setIndex(indices);
+      fuselageGeo.computeVertexNormals();
+
+      const fuselageMesh = new THREE.Mesh(fuselageGeo, upperGrey);
+      airframe.add(fuselageMesh);
+
+      // Pitot-rör & M61A1/A2 Vulcan 20mm kanon
+      const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.020, 0.48, 12), chromeMat);
+      pitot.rotation.x = -Math.PI * 0.5;
+      pitot.position.set(0, -0.02, -7.56);
+
+      const gunPort = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.36), darkTrim);
+      gunPort.position.set(0, 0.26, -5.88);
+      gunPort.rotation.x = 0.24;
+
+      const gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.28, 12), titanium);
+      gunBarrel.rotation.x = Math.PI * 0.5;
+      gunBarrel.position.set(0, 0.24, -6.06);
+      airframe.add(pitot, gunPort, gunBarrel);
+
+      // UTFÄLLBAR LUFTTANKNINGSBOM PÅ HÖGER FRAMKROPP
+      const probeBay = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.09, 1.05), darkTrim);
+      probeBay.position.set(0.37, 0.20, -4.65);
+      probeBay.rotation.y = -0.14;
+
+      const probePivot = new THREE.Group();
+      probePivot.position.set(0.36, 0.21, -4.22);
+      const probeArm = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.032, 1.18, 12), darkTrim);
+      probeArm.rotation.x = Math.PI * 0.5;
+      probeArm.position.set(0, 0, -0.58);
+      const probeStripe = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.026, 0.14, 12),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      probeStripe.rotation.x = Math.PI * 0.5;
+      probeStripe.position.set(0, 0, -0.96);
+      const probeNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.025, 0.22, 12), chromeMat);
+      probeNozzle.rotation.x = Math.PI * 0.5;
+      probeNozzle.position.set(0, 0, -1.24);
+      probePivot.add(probeArm, probeStripe, probeNozzle);
+      airframe.add(probeBay, probePivot);
+
+      // Anti-glare panel & AoA / Slime-ljus
+      const antiGlareShape = new THREE.Shape();
+      antiGlareShape.moveTo(0, -5.58);
+      antiGlareShape.quadraticCurveTo(0.24, -4.95, 0.32, -4.15);
+      antiGlareShape.lineTo(-0.32, -4.15);
+      antiGlareShape.quadraticCurveTo(-0.24, -4.95, 0, -5.58);
+      const antiGlareGeo = new THREE.ExtrudeGeometry(antiGlareShape, { depth: 0.02, bevelEnabled: false });
+      antiGlareGeo.rotateX(Math.PI * 0.5);
+      const antiGlare = new THREE.Mesh(antiGlareGeo, darkTrim);
+      antiGlare.position.set(0, 0.43, 0);
+      antiGlare.rotation.x = 0.12;
+      airframe.add(antiGlare);
+
+      for (const side of [-1, 1]) {
+        const aoa = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.02, 0.16), strutMat);
+        aoa.position.set(side * 0.41, 0.04, -5.05);
+        const slime = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.06, 0.88), slimeMat);
+        slime.position.set(side * 0.54, 0.16, -3.75);
+        airframe.add(aoa, slime);
+      }
+
+      // 2. MJUKT S-KURVADE LEADING EDGE EXTENSIONS (LEX) & GRÄNSSKIKTSVENTILER
+      const lexShape = new THREE.Shape();
+      lexShape.moveTo(0.36, -4.25);
+      lexShape.bezierCurveTo(0.58, -3.35, 1.18, -2.15, 1.44, -0.55);
+      lexShape.lineTo(1.44, 0.45);
+      lexShape.lineTo(0.55, 0.45);
+      lexShape.closePath();
+      const lexGeo = new THREE.ExtrudeGeometry(lexShape, {
+        depth: 0.065,
+        bevelEnabled: true,
+        bevelSegments: 4,
+        steps: 1,
+        bevelSize: 0.028,
+        bevelThickness: 0.025
+      });
+      lexGeo.rotateX(Math.PI * 0.5);
+
+      const lexR = new THREE.Mesh(lexGeo, upperGrey);
+      lexR.position.set(0, 0.19, 0);
+      const lexL = lexR.clone();
+      lexL.scale.x = -1;
+      airframe.add(lexR, lexL);
+
+      for (const side of [-1, 1]) {
+        const ventSlot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 1.25), darkTrim);
+        ventSlot.position.set(side * 0.72, 0.22, -1.65);
+        ventSlot.rotation.y = side * 0.18;
+        airframe.add(ventSlot);
+      }
+
+      // 3. DETALJERAD COCKPIT & TVÅDELAD INRAMAD BUBBELHUV
+      const cockpitTub = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 2.25), new THREE.MeshStandardMaterial({ color: 0x0b0f17, roughness: 0.82 }));
+      cockpitTub.position.set(0, 0.34, -2.95);
+
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.66, 0.14), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      seatBack.position.set(0, 0.58, -2.42);
+      seatBack.rotation.x = -0.22;
+      const headBox = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.22, 0.19), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+      headBox.position.set(0, 0.90, -2.35);
+      const ejectHandle = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.013, 8, 14), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      ejectHandle.position.set(0, 0.38, -2.72);
+
+      const pilotTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.175, 0.44, 14), new THREE.MeshStandardMaterial({ color: 0x3f4e3c }));
+      pilotTorso.position.set(0, 0.52, -2.55);
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.15, 18, 16), new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.24 }));
+      helmet.position.set(0, 0.82, -2.55);
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.154, 16, 14, 0, Math.PI, 0, Math.PI * 0.55), seekerMat);
+      visor.rotation.x = -Math.PI * 0.5;
+      visor.position.set(0, 0.82, -2.56);
+
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.25, 0.44), new THREE.MeshStandardMaterial({ color: 0x090d16 }));
+      dash.position.set(0, 0.50, -3.72);
+      airframe.add(cockpitTub, seatBack, headBox, ejectHandle, pilotTorso, helmet, visor, dash);
+
+      for (const mx of [-0.17, 0, 0.17]) {
+        const mfd = new THREE.Mesh(new THREE.PlaneGeometry(0.135, 0.135), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+        mfd.position.set(mx, 0.54, -3.49);
+        airframe.add(mfd);
+      }
+      const hudGlass = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.21, 0.014),
+        new THREE.MeshBasicMaterial({ color: 0x4ade80, transparent: true, opacity: 0.54 })
+      );
+      hudGlass.position.set(0, 0.72, -3.62);
+      hudGlass.rotation.x = -0.44;
+      airframe.add(hudGlass);
+
+      const windscreenGeo = new THREE.SphereGeometry(0.45, 28, 20, 0, Math.PI, 0, Math.PI * 0.55);
+      windscreenGeo.rotateX(-Math.PI * 0.5);
+      const windscreenMesh = new THREE.Mesh(windscreenGeo, goldWindscreenMat);
+      windscreenMesh.scale.set(0.84, 0.96, 1.55);
+      windscreenMesh.position.set(0, 0.44, -3.48);
+
+      const windscreenBow = new THREE.Mesh(new THREE.TorusGeometry(0.39, 0.026, 12, 28, Math.PI), darkTrim);
+      windscreenBow.position.set(0, 0.44, -3.32);
+      windscreenBow.rotation.x = -0.22;
+
+      const mirrorL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.032, 0.02), chromeMat);
+      mirrorL.position.set(-0.24, 0.75, -3.38);
+      mirrorL.rotation.y = 0.35;
+      const mirrorR = mirrorL.clone();
+      mirrorR.position.set(0.24, 0.75, -3.38);
+      mirrorR.rotation.y = -0.35;
+      airframe.add(windscreenMesh, windscreenBow, mirrorL, mirrorR);
+
+      const canopyPivot = new THREE.Group();
+      canopyPivot.position.set(0, 0.45, -1.72);
+
+      const aftCanopyGeo = new THREE.SphereGeometry(0.46, 32, 22, 0, Math.PI, 0, Math.PI * 0.62);
+      aftCanopyGeo.rotateX(-Math.PI * 0.5);
+      const aftCanopyMesh = new THREE.Mesh(aftCanopyGeo, rearCanopyMat);
+      aftCanopyMesh.scale.set(0.84, 0.96, 2.22);
+      aftCanopyMesh.position.set(0, 0.0, -0.78);
+
+      const canopySillL = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.035, 1.65), darkTrim);
+      canopySillL.position.set(-0.37, 0.01, -0.82);
+      const canopySillR = canopySillL.clone();
+      canopySillR.position.set(0.37, 0.01, -0.82);
+
+      const aftBow = new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.024, 12, 26, Math.PI), darkTrim);
+      aftBow.position.set(0, 0.01, -0.78);
+      aftBow.rotation.x = 0.14;
+
+      const mdcCord = new THREE.Mesh(
+        new THREE.BoxGeometry(0.014, 0.014, 1.35),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3 })
+      );
+      mdcCord.position.set(0, 0.42, -0.82);
+      mdcCord.rotation.x = 0.08;
+
+      canopyPivot.add(aftCanopyMesh, canopySillL, canopySillR, aftBow, mdcCord);
+      airframe.add(canopyPivot);
+
+      // 4. VINKLADE CARET-LUFTINTAG MED GRÄNSSKIKTSPLATTOR & GE F414 UTBLÅS
+      const fanBlades = [];
+      const abCones = [];
+      const caretShape = new THREE.Shape();
+      caretShape.moveTo(-0.24, -0.32);
+      caretShape.lineTo(0.28, -0.24);
+      caretShape.lineTo(0.20, 0.32);
+      caretShape.lineTo(-0.32, 0.24);
+      caretShape.closePath();
+      const caretGeo = new THREE.ExtrudeGeometry(caretShape, {
+        depth: 2.65,
+        bevelEnabled: true,
+        bevelSegments: 3,
+        steps: 1,
+        bevelSize: 0.03,
+        bevelThickness: 0.04
+      });
+
+      for (const side of [-1, 1]) {
+        const intakeGroup = new THREE.Group();
+        intakeGroup.position.set(side * 0.92, -0.10, -2.35);
+
+        const ductMesh = new THREE.Mesh(caretGeo, lowerGrey);
+        if (side === -1) ductMesh.scale.x = -1;
+
+        const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.56, 0.72), darkTrim);
+        splitter.position.set(side * -0.28, 0, 0.26);
+
+        const throat = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.46, 0.52),
+          new THREE.MeshBasicMaterial({ color: 0x05080f })
+        );
+        throat.position.set(side * -0.02, 0, -0.02);
+        throat.rotation.y = Math.PI;
+        throat.rotation.z = side * -0.24;
+
+        const fan = new THREE.Group();
+        fan.position.set(side * -0.02, 0, 0.14);
+        const hub = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.22, 12), titanium);
+        hub.rotation.x = -Math.PI * 0.5;
+        fan.add(hub);
+        for (let b = 0; b < 16; b++) {
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.21, 0.012), titanium);
+          blade.rotation.z = (b / 16) * Math.PI * 2;
+          blade.rotation.y = 0.45;
+          fan.add(blade);
+        }
+        fanBlades.push(fan);
+
+        intakeGroup.add(ductMesh, splitter, throat, fan);
+        airframe.add(intakeGroup);
+
+        const nozzleGroup = new THREE.Group();
+        nozzleGroup.position.set(side * 0.46, 0.02, 3.72);
+        const nozzleCone = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.33, 0.78, 24), titanium);
+        nozzleCone.rotation.x = Math.PI * 0.5;
+        nozzleCone.position.z = 0.36;
+        nozzleGroup.add(nozzleCone);
+
+        for (let p = 0; p < 14; p++) {
+          const ang = (p / 14) * Math.PI * 2;
+          const petal = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.016, 0.74), darkTrim);
+          petal.position.set(Math.cos(ang) * 0.37, Math.sin(ang) * 0.37, 0.36);
+          petal.rotation.z = ang + Math.PI * 0.5;
+          petal.rotation.x = 0.11;
+          nozzleGroup.add(petal);
+        }
+
+        const coreGlow = new THREE.Mesh(
+          new THREE.CircleGeometry(0.30, 20),
+          new THREE.MeshBasicMaterial({ color: 0xf97316 })
+        );
+        coreGlow.position.z = 0.74;
+        nozzleGroup.add(coreGlow);
+
+        const abOuter = new THREE.Mesh(
+          new THREE.ConeGeometry(0.32, 3.2, 20),
+          new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.84 })
+        );
+        abOuter.rotation.x = Math.PI * 0.5;
+        abOuter.position.z = 2.32;
+        abOuter.visible = false;
+
+        const abInner = new THREE.Mesh(
+          new THREE.ConeGeometry(0.18, 1.9, 16),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.94 })
+        );
+        abInner.rotation.x = Math.PI * 0.5;
+        abInner.position.set(0, -0.45, 0);
+        abOuter.add(abInner);
+        abCones.push(abOuter);
+        nozzleGroup.add(abOuter);
+
+        airframe.add(nozzleGroup);
+      }
+
+      // 5. HUVUDVINGAR MED RIKTIGA NACA-VINGPROFILER, GÅNGJÄRNSKÅPOR & BEVÄPNING
+      const weaponGroup = new THREE.Group();
+      airframe.add(weaponGroup);
+
+      const innerWingGeo = buildLoftedAirfoilSurface({
+        span: 2.55,
+        rootChord: 3.15,
+        tipChord: 1.62,
+        sweepZ: 1.32,
+        dihedralY: -0.04,
+        rootThickness: 0.075,
+        tipThickness: 0.062,
+        camber: 0.016
+      });
+
+      const innerWingR = new THREE.Mesh(innerWingGeo, wingMat);
+      innerWingR.position.set(0.92, 0.15, -1.05);
+      const innerWingL = innerWingR.clone();
+      innerWingL.scale.x = -1;
+      innerWingL.position.set(-0.92, 0.15, -1.05);
+      airframe.add(innerWingR, innerWingL);
+
+      const outerWingGeo = buildLoftedAirfoilSurface({
+        span: 1.75,
+        rootChord: 1.62,
+        tipChord: 0.82,
+        sweepZ: 0.84,
+        dihedralY: -0.03,
+        rootThickness: 0.062,
+        tipThickness: 0.048,
+        camber: 0.012
+      });
+
+      function buildAIM9X() {
+        const m = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 2.05, 14), missileWhite);
+        body.rotation.x = Math.PI * 0.5;
+        const seeker = new THREE.Mesh(new THREE.SphereGeometry(0.052, 12, 12), seekerMat);
+        seeker.position.z = -1.03;
+        m.add(body, seeker);
+        for (const ang of [Math.PI * 0.25, -Math.PI * 0.25]) {
+          const canard = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.012, 0.18), darkTrim);
+          canard.position.z = -0.68;
+          canard.rotation.z = ang;
+          const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.012, 0.24), darkTrim);
+          tailFin.position.z = 0.84;
+          tailFin.rotation.z = ang;
+          m.add(canard, tailFin);
+        }
+        return m;
+      }
+
+      const wingFoldR = new THREE.Group();
+      wingFoldR.position.set(3.47, 0.11, 0.27);
+      const outerWingMeshR = new THREE.Mesh(outerWingGeo, wingMat);
+      for (const hz of [0.28, 0.78, 1.28]) {
+        const fairing = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.28, 10), darkTrim);
+        fairing.rotation.x = Math.PI * 0.5;
+        fairing.position.set(0, 0.04, hz);
+        wingFoldR.add(fairing);
+      }
+      const railR = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 1.92), darkTrim);
+      railR.position.set(1.78, -0.02, 1.18);
+      const navR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), new THREE.MeshBasicMaterial({ color: 0x22c55e }));
+      navR.position.set(1.82, -0.02, 0.25);
+      const aim9R = buildAIM9X();
+      aim9R.position.set(1.88, -0.02, 1.12);
+      wingFoldR.add(outerWingMeshR, railR, navR, aim9R);
+
+      const wingFoldL = new THREE.Group();
+      wingFoldL.position.set(-3.47, 0.11, 0.27);
+      const outerWingMeshL = new THREE.Mesh(outerWingGeo, wingMat);
+      outerWingMeshL.scale.x = -1;
+      for (const hz of [0.28, 0.78, 1.28]) {
+        const fairing = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.28, 10), darkTrim);
+        fairing.rotation.x = Math.PI * 0.5;
+        fairing.position.set(0, 0.04, hz);
+        wingFoldL.add(fairing);
+      }
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.075, 1.92), darkTrim);
+      railL.position.set(-1.78, -0.02, 1.18);
+      const navL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      navL.position.set(-1.82, -0.02, 0.25);
+      const aim9L = buildAIM9X();
+      aim9L.position.set(-1.88, -0.02, 1.12);
+      wingFoldL.add(outerWingMeshL, railL, navL, aim9L);
+      airframe.add(wingFoldR, wingFoldL);
+
+      // Undervingspyloner, 480-gallon fälltankar, AIM-120 AMRAAM, GBU-38 JDAM & ATFLIR
+      function buildDropTank() {
+        const t = new THREE.Group();
+        const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 2.35, 20), lowerGrey);
+        mid.rotation.x = Math.PI * 0.5;
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.92, 20), lowerGrey);
+        nose.rotation.x = -Math.PI * 0.5;
+        nose.position.z = -1.63;
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.98, 20), lowerGrey);
+        tail.rotation.x = Math.PI * 0.5;
+        tail.position.z = 1.66;
+        t.add(mid, nose, tail);
+        return t;
+      }
+
+      function buildAMRAAM() {
+        const m = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 2.55, 14), missileWhite);
+        body.rotation.x = Math.PI * 0.5;
+        const radome = new THREE.Mesh(new THREE.ConeGeometry(0.068, 0.34, 14), lowerGrey);
+        radome.rotation.x = -Math.PI * 0.5;
+        radome.position.z = -1.44;
+        m.add(body, radome);
+        for (const ang of [Math.PI * 0.25, -Math.PI * 0.25]) {
+          const midFin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.014, 0.24), darkTrim);
+          midFin.position.z = 0.08;
+          midFin.rotation.z = ang;
+          const aftFin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.014, 0.28), darkTrim);
+          aftFin.position.z = 1.08;
+          aftFin.rotation.z = ang;
+          m.add(midFin, aftFin);
+        }
+        return m;
+      }
+
+      function buildJDAM() {
+        const b = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.75, 16), bombOlive);
+        body.rotation.x = Math.PI * 0.5;
+        const nose = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), bombOlive);
+        nose.position.z = -0.87;
+        const strake = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.018, 0.72), darkTrim);
+        strake.position.z = 0.22;
+        const tailKit = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.48, 0.28), darkTrim);
+        tailKit.position.z = 0.88;
+        b.add(body, nose, strake, tailKit);
+        return b;
+      }
+
+      // Centerline 480-gal fälltank
+      const centerPylon = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.24, 1.45), darkTrim);
+      centerPylon.position.set(0, -0.45, -0.15);
+      const centerTank = buildDropTank();
+      centerTank.position.set(0, -0.78, -0.10);
+      weaponGroup.add(centerPylon, centerTank);
+
+      // Vänster kind-station: AN/ASQ-228 ATFLIR målsökningskapsel
+      const atflir = new THREE.Group();
+      atflir.position.set(-0.78, -0.42, -1.35);
+      const podBody = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 1.55, 16), darkTrim);
+      podBody.rotation.x = Math.PI * 0.5;
+      const podEye = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 14), seekerMat);
+      podEye.position.z = -0.78;
+      atflir.add(podBody, podEye);
+      weaponGroup.add(atflir);
+
+      // Inre & yttre undervingspyloner (4° utåtlutade som på Super Hornet)
+      for (const side of [-1, 1]) {
+        const inPylon = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.30, 1.45), darkTrim);
+        inPylon.position.set(side * 1.95, -0.06, -0.05);
+        inPylon.rotation.z = side * -0.07;
+        const wingTank = buildDropTank();
+        wingTank.position.set(side * 1.98, -0.42, 0.02);
+        wingTank.rotation.z = side * -0.07;
+
+        const outPylon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.28, 1.32), darkTrim);
+        outPylon.position.set(side * 2.85, -0.08, 0.38);
+        outPylon.rotation.z = side * -0.07;
+
+        const subStore = side === 1 ? buildAMRAAM() : buildJDAM();
+        subStore.position.set(side * 2.88, -0.34, 0.42);
+        subStore.rotation.z = side * -0.07;
+
+        weaponGroup.add(inPylon, wingTank, outPylon, subStore);
+      }
+
+      // 6. V-STJÄRTFENOR, STABILATORER & DORSAL LUFTBROMS
+      const tailTex = F18_TEXTURES.getDecal('f18-tail-std');
+      const vTailMat = new THREE.MeshStandardMaterial({ map: tailTex, roughness: 0.36, metalness: 0.42 });
+
+      const finGeo = buildLoftedAirfoilSurface({
+        span: 2.28,
+        rootChord: 1.76,
+        tipChord: 0.58,
+        sweepZ: 0.88,
+        dihedralY: 0,
+        rootThickness: 0.055,
+        tipThickness: 0.042,
+        symmetric: true
+      });
+      finGeo.rotateZ(Math.PI * 0.5);
+
+      const stabGeo = buildLoftedAirfoilSurface({
+        span: 1.92,
+        rootChord: 1.32,
+        tipChord: 0.56,
+        sweepZ: 0.78,
+        dihedralY: -0.03,
+        rootThickness: 0.055,
+        tipThickness: 0.040,
+        symmetric: true
+      });
+
+      for (const side of [-1, 1]) {
+        const finPivot = new THREE.Group();
+        finPivot.position.set(side * 0.72, 0.28, 1.55);
+        finPivot.rotation.z = side * -0.35; // ~20° utåtlutad V-fena
+
+        const finMesh = new THREE.Mesh(finGeo, vTailMat);
+
+        const ecmPod = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.74, 12), darkTrim);
+        ecmPod.rotation.x = Math.PI * 0.5;
+        ecmPod.position.set(0, 2.30, 1.18);
+
+        finPivot.add(finMesh, ecmPod);
+        airframe.add(finPivot);
+
+        const stab = new THREE.Mesh(stabGeo, wingMat);
+        stab.position.set(side * 0.82, -0.02, 2.48);
+        if (side === -1) stab.scale.x = -1;
+        airframe.add(stab);
+      }
+
+      // Dorsal luftbroms (Speedbrake) mellan stjärtfenorna
+      const speedbrakePivot = new THREE.Group();
+      speedbrakePivot.position.set(0, 0.34, 2.15);
+      const speedbrakePlate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 1.12), upperGrey);
+      speedbrakePlate.position.set(0, 0.02, 0.56);
+      const sbPiston = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 0.55, 10), chromeMat);
+      sbPiston.position.set(0, -0.14, 0.42);
+      sbPiston.rotation.x = 0.55;
+      speedbrakePivot.add(speedbrakePlate, sbPiston);
+      airframe.add(speedbrakePivot);
+
+      // 7. DETALJERAT HANGARFARTYGSLANDNINGSSTÄLL MED RIKTIGA HJUL, OLEO & LUCKOR
+      const gearGroup = new THREE.Group();
+      airframe.add(gearGroup);
+
+      // Nosställ (dubbelhjul, katapultstag & taxiljus)
+      const noseGear = new THREE.Group();
+      noseGear.position.set(0, -0.34, -4.45);
+      const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.74, 14), strutMat);
+      noseStrut.position.y = -0.34;
+      const noseOleo = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.34, 14), chromeMat);
+      noseOleo.position.y = -0.78;
+      const noseAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.44, 12), strutMat);
+      noseAxle.rotation.z = Math.PI * 0.5;
+      noseAxle.position.y = -0.92;
+      const catBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.44), darkTrim);
+      catBar.position.set(0, -0.82, -0.18);
+      catBar.rotation.x = 0.52;
+      const taxiLight = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      taxiLight.position.set(0, -0.58, -0.08);
+      const noseDoor = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.38, 1.15), lowerGrey);
+      noseDoor.position.set(0.24, -0.18, 0.05);
+
+      const noseWheelL = createAviationWheel({ radius: 0.23, width: 0.14, rimRadius: 0.115 });
+      noseWheelL.position.set(-0.18, -0.92, 0);
+      const noseWheelR = createAviationWheel({ radius: 0.23, width: 0.14, rimRadius: 0.115 });
+      noseWheelR.position.set(0.18, -0.92, 0);
+      noseGear.add(noseStrut, noseOleo, noseAxle, catBar, taxiLight, noseDoor, noseWheelL, noseWheelR);
+      gearGroup.add(noseGear);
+
+      // Huvudlandningsställ (tunga utåtvinklade ställben, oleo-kolvar & hjulhusluckor)
+      for (const side of [-1, 1]) {
+        const mainGear = new THREE.Group();
+        mainGear.position.set(side * 1.18, -0.30, 0.62);
+
+        const mainStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.086, 0.86, 16), strutMat);
+        mainStrut.position.set(side * 0.18, -0.38, 0);
+        mainStrut.rotation.z = side * 0.34;
+
+        const mainOleo = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.40, 14), chromeMat);
+        mainOleo.position.set(side * 0.36, -0.78, 0);
+        mainOleo.rotation.z = side * 0.12;
+
+        const dragBrace = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.85, 10), strutMat);
+        dragBrace.position.set(side * 0.12, -0.36, -0.28);
+        dragBrace.rotation.x = -0.52;
+        dragBrace.rotation.z = side * 0.24;
+
+        const mainWheel = createAviationWheel({ radius: 0.35, width: 0.24, rimRadius: 0.175 });
+        mainWheel.position.set(side * 0.46, -0.84, 0);
+
+        const gearDoor = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.48, 1.35), lowerGrey);
+        gearDoor.position.set(side * 0.68, -0.28, 0);
+        gearDoor.rotation.z = side * -0.18;
+
+        mainGear.add(mainStrut, mainOleo, dragBrace, mainWheel, gearDoor);
+        gearGroup.add(mainGear);
+      }
+
+      // Hangarfartygs-landningskrok (Arresting Tailhook)
+      const tailhook = new THREE.Group();
+      tailhook.position.set(0, -0.32, 2.75);
+      const hookShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.034, 1.32, 12), strutMat);
+      hookShaft.rotation.x = Math.PI * 0.42;
+      hookShaft.position.set(0, -0.16, 0.62);
+      const hookShoe = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.022, 8, 14, Math.PI * 1.25), darkTrim);
+      hookShoe.position.set(0, -0.34, 1.26);
+      hookShoe.rotation.y = Math.PI * 0.5;
+      tailhook.add(hookShaft, hookShoe);
+      airframe.add(tailhook);
+
+      return {
+        root,
+        airframe,
+        canopyPivot,
+        probePivot,
+        speedbrakePivot,
+        wingFoldL,
+        wingFoldR,
+        aim9L,
+        aim9R,
+        weaponGroup,
+        gearGroup,
+        fanBlades,
+        abCones
+      };
+    }
+
+    // ============================================================================
+    // FLYGMODELL 4: F/A-18E SUPER HORNET (LÅSES UPP GENOM ATT KÖPA ARLANDA)
+    // ============================================================================
+    function buildSuperHornet() {
+      const p = createFA18SuperHornet(false);
+      const g = p.root;
+      g.userData = {
+        id: 4, name: 'F/A-18E Super Hornet', canShoot: false, retractable: true,
+        mass: 14550, area: 46, maxThrust: 124000, vMax: 640, gears: [60, 160, 320, 850, 1250, 1850],
+        pitchPower: 4.4, rollPower: 7.8, yawPower: 2.3, liftSlope: 4.6,
+        gearHeight: 1.5, camDist: 26, camHeight: 6.5,
+        gearGroup: p.gearGroup, afterburner: p.abCones, innerFlame: null,
+        canards: null, elevons: null, missileMeshes: null
+      };
+      return g;
+    }
+
+    // ============================================================================
     // MODELL 1: JAS 39 GRIPEN E (SAAB MULTIROLL-STRIDSFLYGPLAN)
     // ============================================================================
     function buildFighterJet() {
@@ -13577,7 +14583,7 @@ const ArchHelpers = {
     }
 
     function checkBuildingCollision() {
-      const span = { 1: 6.5, 2: 5.6, 3: 16.5 }[currentId], len = { 1: 8, 2: 4.5, 3: 15 }[currentId];
+      const span = { 1: 6.5, 2: 5.6, 3: 16.5, 4: 9 }[currentId], len = { 1: 8, 2: 4.5, 3: 15, 4: 9 }[currentId];
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q), r = new THREE.Vector3(1, 0, 0).applyQuaternion(S.q);
       const pts = [S.pos.clone(), S.pos.clone().addScaledVector(f, len), S.pos.clone().addScaledVector(r, span), S.pos.clone().addScaledVector(r, -span), S.pos.clone().addScaledVector(f, -len * .8)];
       for (const p of pts) {
@@ -13652,7 +14658,7 @@ const ArchHelpers = {
       const c = gaugeCtx, e = new THREE.Euler().setFromQuaternion(S.q, 'YXZ');
       c.fillStyle = '#111827'; c.fillRect(0, 0, 1024, 256);
       if (currentId === 3) { const hd = ((-e.y * 180 / Math.PI) % 360 + 360) % 360; drawPFD(c, e, S.speed * 3.6, hd); gaugeTex.needsUpdate = true; return; }
-      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 ? 2000 : 1200;
+      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 || currentId === 4 ? 2000 : 1200;
       const xs = [100, 280, 460, 640, 820], y = 120, r = 82;
       gauge(c, xs[0], y, r, 'km/h'); ticks(c, xs[0], y, r, 12);
       c.fillStyle = '#fff'; c.font = '700 22px ui-monospace'; c.fillText(kmh.toFixed(0), xs[0], y - 28);
@@ -14201,7 +15207,8 @@ const ArchHelpers = {
     const SPECS = {
       1: { cd0: .019, k: .11, clBase: .1, stallA: .42, jet: true, thrustDecay: .25, flapCL: .35, pitchMax: .26, cockpit: [0, .95, -2.6], qrefMul: 2.3 },
       2: { cd0: .027, k: .045, clBase: .3, stallA: .27, jet: false, thrustDecay: 0, flapCL: .55, pitchMax: .22, cockpit: [-.32, .62, -1.05], qrefMul: 2.3 },
-      3: { cd0: .022, k: .04, clBase: .25, stallA: .25, jet: true, thrustDecay: .5, flapCL: .7, pitchMax: .19, cockpit: [-.4, .82, -12.9], qrefMul: 2.3 }
+      3: { cd0: .022, k: .04, clBase: .25, stallA: .25, jet: true, thrustDecay: .5, flapCL: .7, pitchMax: .19, cockpit: [-.4, .82, -12.9], qrefMul: 2.3 },
+      4: { cd0: .02, k: .1, clBase: .12, stallA: .4, jet: true, thrustDecay: .25, flapCL: .4, pitchMax: .27, cockpit: [0, 2.1, -3.2], qrefMul: 2.3 }
     };
     let plane = null, P = null, spec = null, currentId = 2, S = null, spawnIdx = 0;
     const keys = {};
@@ -16454,13 +17461,14 @@ const ArchHelpers = {
     const STYLE_NAMES = {
       1: { std: 'Klassisk', hangar: 'Gripen E Splinter' },
       2: { std: 'Klassisk', hangar: 'SE-KLM Skyhawk' },
-      3: { std: 'Klassisk', hangar: 'Nordic Airways' }
+      3: { std: 'Klassisk', hangar: 'Nordic Airways' },
+      4: { std: 'Klassisk', hangar: 'US Navy Grey' }
     };
-    let planeStyles = { 1: 'std', 2: 'std', 3: 'std' };
+    let planeStyles = { 1: 'std', 2: 'std', 3: 'std', 4: 'std' };
     try { Object.assign(planeStyles, JSON.parse(localStorage.getItem('hf-styles') || '{}')); } catch (e) {}
     function applyHangarStyle(id, orig) {
       if (!hangarLib) hangarLib = createHangarLibrary();
-      const h = id === 1 ? hangarLib.buildGripenE() : id === 2 ? hangarLib.buildCessna172() : hangarLib.buildBoeing737();
+      const h = id === 1 ? hangarLib.buildGripenE() : id === 2 ? hangarLib.buildCessna172() : id === 4 ? buildSuperHornet() : hangarLib.buildBoeing737();
       const o = orig.userData, u = h.userData;
       h.userData = Object.assign({}, o, {
         gearHeight: u.gearHeight,
@@ -16470,7 +17478,11 @@ const ArchHelpers = {
         beaconTop: u.beaconTop || null, beaconBottom: u.beaconBottom || null,
         missileMeshes: u.missileMeshes || []
       });
-      if (h.userData.afterburner) { h.userData.afterburner.visible = false; if (h.userData.innerFlame) h.userData.innerFlame.visible = false; }
+      if (h.userData.afterburner) {
+        if (Array.isArray(h.userData.afterburner)) h.userData.afterburner.forEach(c => c.visible = false);
+        else h.userData.afterburner.visible = false;
+        if (h.userData.innerFlame) h.userData.innerFlame.visible = false;
+      }
       return h;
     }
     function updateStyleButtons() {
@@ -16498,6 +17510,19 @@ const ArchHelpers = {
           <ellipse cx="32" cy="11" rx="1.8" ry="4" fill="#f59e0b"/>
           <circle cx="23" cy="24" r="1.7" fill="#1d4ed8"/>
           <circle cx="41" cy="24" r="1.7" fill="#1d4ed8"/>
+        </svg>`;
+      }
+      if (id === 4) {
+        // F/A-18E Super Hornet
+        const hull = hangar ? '#7c8798' : '#8d99a8';
+        return `<svg class="${cls}" viewBox="0 0 64 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <polygon points="32,3 34,9 39,13 45,20 44,24 36,20 35,26 40,31 24,31 29,26 28,20 20,24 19,20 25,13 30,9" fill="${hull}" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/>
+          <polygon points="32,8 34.5,16 29.5,16" fill="#334155"/>
+          <polygon points="30,17 14,25 14,27 30,23" fill="#95a1b0" stroke="#0f172a" stroke-width="0.9"/>
+          <polygon points="34,17 50,25 50,27 34,23" fill="#95a1b0" stroke="#0f172a" stroke-width="0.9"/>
+          <polygon points="30,27 24,31 30,30" fill="#334155"/>
+          <polygon points="34,27 40,31 34,30" fill="#334155"/>
+          <rect x="31" y="4" width="2" height="4" rx="1" fill="#f59e0b"/>
         </svg>`;
       }
       if (id === 2) {
@@ -16528,8 +17553,8 @@ const ArchHelpers = {
     }
 
     function refreshMenuPlaneIcons() {
-      const names = { 1: '1 · Gripen', 2: '2 · Cessna', 3: '3 · Boeing 737' };
-      [1, 2, 3].forEach(id => {
+      const names = { 1: '1 · Gripen', 2: '2 · Cessna', 3: '3 · Boeing 737', 4: '4 · Super Hornet' };
+      [1, 2, 3, 4].forEach(id => {
         const btn = $('btn' + id);
         if (btn) {
           btn.innerHTML = `${getPlaneIconSVG(id, planeStyles[id], 'btn-plane-icon')}<span>${names[id]}</span>`;
@@ -16564,17 +17589,25 @@ const ArchHelpers = {
       }
     }
 
+    // Belöningsplanet F/A-18E låses upp genom att köpa Arlanda (via FlightSystems-ägarskapet)
+    const F18_UNLOCK_AIRPORT = 'stockholm-arlanda';
+    function isF18Unlocked() {
+      const fs = window.FlightSystems;
+      return !!(fs && fs.state && fs.state.ownedAirports && fs.state.ownedAirports[F18_UNLOCK_AIRPORT]);
+    }
+
     function selectAircraft(id) {
+      if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
       currentId = id;
       if (plane) scene.remove(plane);
-      plane = id === 1 ? buildFighterJet() : id === 2 ? buildSmallPlane() : buildBoeing();
+      plane = id === 1 ? buildFighterJet() : id === 2 ? buildSmallPlane() : id === 4 ? buildSuperHornet() : buildBoeing();
       if (planeStyles[id] === 'hangar') plane = applyHangarStyle(id, plane);
       plane.traverse(o => { if (o.isMesh) o.castShadow = true; });
       P = plane.userData; spec = SPECS[id];
       P.qref = spec.qrefMul * P.mass * 9.81 / P.area;
       scene.add(plane);
       buildCockpit(id);
-      [1, 2, 3].forEach(n => $('btn' + n).classList.toggle('active', n === id));
+      [1, 2, 3, 4].forEach(n => { const b = $('btn' + n); if (b) b.classList.toggle('active', n === id); });
       updateStyleButtons();
       $('crosshair').style.display = id === 1 ? 'block' : 'none';
       reset();
@@ -16760,7 +17793,7 @@ const ArchHelpers = {
       spawnTargets(rw);
       hasLiftedOff = false;
       updateMenuVisibility();
-      const vr = { 1: 250, 2: 105, 3: 270 }[currentId];
+      const vr = { 1: 250, 2: 105, 3: 270, 4: 260 }[currentId];
       msg(`${P.name} · ${rw.name}<br><small>Full gas och rotera vid ~${vr} km/h</small>${MODE === 'adv' && P.gears ? '<br><small>Avancerat: växla med Ö (upp) / Ä (ner)</small>' : ''}`, 4000);
     }
 
@@ -16808,14 +17841,14 @@ const ArchHelpers = {
       const upgradedVMax = P.vMax * (flightMods ? flightMods.topSpeedMultiplier : 1);
       if (spec.jet) thrust = thrEff * P.maxThrust * (1 - spec.thrustDecay * Math.min(1.2, Math.max(vf, 0) / upgradedVMax));
       else thrust = thrEff * P.maxThrust * Math.max(0, 1 - Math.max(vf, 0) / (upgradedVMax * 1.1));
-      if (currentId === 1 && (thrEff > .9 || (advGear && S.gearIdx >= P.gears.length - 1 && S.throttle > .9))) thrust *= 1.35;
+      if ((currentId === 1 || currentId === 4) && (thrEff > .9 || (advGear && S.gearIdx >= P.gears.length - 1 && S.throttle > .9))) thrust *= 1.35;
       if (flightMods) thrust *= flightMods.accelMultiplier;
       if (!S.engine || (flightMods && !flightMods.hasFuel)) thrust = 0;
       F.addScaledVector(fwd, thrust * Math.pow(rho / 1.225, .7));
       if (V > .5) {
         vhat.copy(va).divideScalar(V);
         // markeffekt: inom ~1 spännvidd från marken minskar inducerat motstånd och lyftet ökar något
-        const span = currentId === 3 ? 34 : currentId === 1 ? 8.4 : 11;
+        const span = currentId === 3 ? 34 : currentId === 4 ? 9 : currentId === 1 ? 8.4 : 11;
         const hag = S.pos.y - P.gearHeight - Math.max(groundInfo(S.pos.x, S.pos.z).h, 0);
         const ge = MathUtils.clamp(1 - hag / span, 0, 1);
         const cl = CL(alpha) * (1 + 0.1 * ge * ge);
@@ -16834,7 +17867,7 @@ const ArchHelpers = {
           eul.setFromQuaternion(S.q, 'YXZ');
           const vy = S.v.y;
           const easyLand = MODE === 'easy';
-          const minLandKmh = (easyLand ? { 1: 280, 2: 100, 3: 250 } : { 1: 400, 2: 150, 3: 360 })[currentId];
+          const minLandKmh = (easyLand ? { 1: 280, 2: 100, 3: 250, 4: 270 } : { 1: 400, 2: 150, 3: 360, 4: 380 })[currentId];
           let why = null;
           if (gi.water) why = 'nödlandning i vattnet';
           else if (S.gearAnim < .9) why = 'buklandning – landningsstället var infällt (G)';
@@ -16917,7 +17950,7 @@ const ArchHelpers = {
       const dir = new THREE.Vector3(Math.cos(rw.rot), 0, -Math.sin(rw.rot));
       const p = new THREE.Vector3(rw.L / 2, 0, 0).applyMatrix4(rw.mat);
       let heading = Math.atan2(dir.x, dir.z), y = rw.y + 150;
-      const sc = currentId === 3 ? 2.2 : currentId === 1 ? 1.6 : 1;
+      const sc = currentId === 3 ? 2.2 : currentId === 1 || currentId === 4 ? 1.6 : 1;
       for (let i = 0; i < 14; i++) {
         heading += (Math.random() - .5) * .7;
         p.x += Math.sin(heading) * 650 * sc; p.z += Math.cos(heading) * 650 * sc;
@@ -17012,8 +18045,8 @@ const ArchHelpers = {
       plane.visible = false;
       const gi = groundInfo(S.pos.x, S.pos.z), gy = gi.h + .4, water = gi.water;
       const v0 = S.v.clone(), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q), rgt = new THREE.Vector3(1, 0, 0).applyQuaternion(S.q);
-      const col = { 1: 0x64748b, 2: 0xf8fafc, 3: 0xf1f5f9 }[currentId];
-      const acc = { 1: 0x334155, 2: 0xdc2626, 3: 0x0369a1 }[currentId];
+      const col = { 1: 0x64748b, 2: 0xf8fafc, 3: 0xf1f5f9, 4: 0x8d99a8 }[currentId];
+      const acc = { 1: 0x334155, 2: 0xdc2626, 3: 0x0369a1, 4: 0x334155 }[currentId];
       const sc = currentId === 3 ? 1.8 : currentId === 2 ? .7 : 1;
 
       if (water) {
@@ -17243,7 +18276,7 @@ const ArchHelpers = {
     // AUTOLANDNING (N): fångar närmaste bana, flyger ILS-glidbana 3°, flare & broms
     // =====================================================================
     const _lp = new THREE.Vector3(), _ld = new THREE.Vector3(), _e = new THREE.Euler();
-    const VAPP = { 1: 72, 2: 33, 3: 74 };
+    const VAPP = { 1: 72, 2: 33, 3: 74, 4: 68 };
     function wrapA(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
     function toggleAuto() {
       if (S.crashed) return;
@@ -17345,7 +18378,7 @@ const ArchHelpers = {
         tgtH = Math.max(tgtH, Math.max(terrainH(ax, az), terrainH(S.pos.x, S.pos.z), 0) + 120);
       }
       let vsDes = -Math.max(V, 1) * Math.tan(3 * Math.PI / 180) * (dist > 0 ? 1 : 0) + MathUtils.clamp((tgtH - S.pos.y) * 0.12, -12, 12);
-      const flareH = currentId === 3 ? 14 : currentId === 1 ? 9 : 5;
+      const flareH = currentId === 3 ? 14 : currentId === 1 || currentId === 4 ? 9 : 5;
       if (hRw < flareH && dist < 1200) { ap.phase = 'flare'; vsDes = -0.4 - Math.max(0, hRw) * 0.18; }
       const gammaDes = Math.asin(MathUtils.clamp(vsDes / Math.max(V, 5), -0.35, 0.35));
       const gamma = Math.asin(MathUtils.clamp(S.v.y / Math.max(V, 5), -1, 1));
@@ -17517,9 +18550,10 @@ const ArchHelpers = {
         if (P.fanRotors) P.fanRotors.forEach(f => f.rotation.z += (8 + S.throttle * 55) * dt);
         if (P.afterburner) {
           const ab = Math.max(0, (S.throttle - .78) / .22);
-          P.afterburner.visible = ab > .01; P.innerFlame.visible = ab > .01;
-          const fl = .85 + Math.random() * .3;
-          P.afterburner.scale.set(1, ab * fl, 1); P.innerFlame.scale.set(1, ab * fl, 1);
+          const fl = .85 + Math.random() * .3, on = ab > .01;
+          if (Array.isArray(P.afterburner)) P.afterburner.forEach(c => { c.visible = on; c.scale.set(1, ab * fl, 1); });
+          else { P.afterburner.visible = on; P.afterburner.scale.set(1, ab * fl, 1); }
+          if (P.innerFlame) { P.innerFlame.visible = on; P.innerFlame.scale.set(1, ab * fl, 1); }
         }
         if (P.canards) P.canards.forEach(c => c.rotation.x = S.ci.p * .3);
         if (P.elevons) P.elevons.forEach((f, i) => f.rotation.x = S.ci.p * .3 + (i ? -1 : 1) * S.ci.r * .25);
@@ -17620,7 +18654,7 @@ const ArchHelpers = {
       const kmh = S.speed * 3.6, kts = S.speed * 1.94384, mach = S.speed / 340;
       const { lat, lon } = MathUtils.worldToLatLon(S.pos.x / K, S.pos.z / K);
       const region = geo.getRegionName(S.pos.x / K, S.pos.z / K);
-      const ab = currentId === 1 && S.throttle > .9;
+      const ab = (currentId === 1 || currentId === 4) && S.throttle > .9;
       let warn = '';
       const apTxt = (S.auto ? `<div class="small" style="color:#4ade80"><b>🛬 AUTOLAND</b> · ${S.auto.rw.name} · ${S.auto.phase === 'approach' ? 'inflygning' : S.auto.phase === 'flare' ? 'flare' : 'utrullning'}</div>` : '') +
         (S.autoFlight ? `<div class="small" style="color:#60a5fa"><b>🛫 AUTOFLIGHT → ${S.autoFlight.name || 'mål'}</b> · ${Math.round(Math.hypot(S.autoFlight.x - S.pos.x, S.autoFlight.z - S.pos.z) / 1000)} km kvar · rör spakarna för att avbryta</div>` : '');
@@ -17931,8 +18965,8 @@ const ArchHelpers = {
         })),
         runways: ap.runways.map(rw => ({ id: rw.id, length: rw.length, width: rw.width, rot: rw.rot }))
       })),
-      switchPlane: type => selectAircraft(type === 'boeing' ? 3 : type === 'gripen' ? 1 : 2),
-      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : null,
+      switchPlane: type => selectAircraft(type === 'boeing' ? 3 : type === 'gripen' ? 1 : type === 'f18' ? 4 : 2),
+      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : currentId === 4 ? 'f18' : null,
       worldSize: { w: WORLD_CONFIG.WIDTH, h: WORLD_CONFIG.DEPTH },
       getHeading: () => {
         if (!S || !S.q) return 0;
@@ -17980,6 +19014,12 @@ const ArchHelpers = {
       maxPassengers: 0,
       baseTankLiters: 3400,     // ~3 400 L intern bränslekapacitet
       fuelBurnPerSec: 8
+    },
+    f18: {
+      name: 'F/A-18E Super Hornet',
+      maxPassengers: 0,
+      baseTankLiters: 6780,     // ~6 780 L intern bränslekapacitet (F/A-18E)
+      fuelBurnPerSec: 14
     }
   };
 
@@ -18045,14 +19085,16 @@ const ArchHelpers = {
     fuel: {
       cessna: 212,
       boeing: 60000,
-      gripen: 3400
+      gripen: 3400,
+      f18: 6780
     },
     ownedPaints: { default: true },
-    paint: { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff' },
+    paint: { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff', f18: '#ffffff' },
     upgrades: {
       cessna: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
       boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
-      gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
+      gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      f18: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
     },
     passengers: {
       count: 0,
@@ -18119,13 +19161,14 @@ const ArchHelpers = {
     state.loanRepaymentArmed = false;
     state.planeType = 'cessna';
     state.active = true;
-    state.fuel = { cessna: 212, boeing: 60000, gripen: 3400 };
+    state.fuel = { cessna: 212, boeing: 60000, gripen: 3400, f18: 6780 };
     state.ownedPaints = { default: true };
-    state.paint = { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff' };
+    state.paint = { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff', f18: '#ffffff' };
     state.upgrades = {
       cessna: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
       boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
-      gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
+      gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      f18: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
     };
     state.passengers.count = 0;
     state.passengers.destAirportId = null;
@@ -18309,6 +19352,7 @@ const ArchHelpers = {
             <button id="fs-btn-cessna">Cessna (5 st)</button>
             <button id="fs-btn-boeing">Boeing (400 st)</button>
             <button id="fs-btn-gripen">Gripen (fighter)</button>
+            <button id="fs-btn-f18">F/A-18 🔒 (belöning)</button>
           </div>
         </div>
         <div class="fs-row" style="margin-top:4px">
@@ -18818,8 +19862,16 @@ const ArchHelpers = {
   // =========================================================
   // 4. LOGIKFUNKTIONER
   // =========================================================
+  // Belöningsplanet F/A-18E låses upp genom att köpa Arlanda-flygplatsen
+  const F18_UNLOCK_AIRPORT = 'stockholm-arlanda';
+  function f18Unlocked() { return !!state.ownedAirports[F18_UNLOCK_AIRPORT]; }
+
   function selectPlane(type) {
     if (!AIRCRAFT_DATA[type]) return;
+    if (type === 'f18' && !f18Unlocked()) {
+      toast('🔒 Belöning låst – köp Arlanda-flygplatsen i Ägarskap-menyn! (kräver 1 000 utflugna resenärer)');
+      return;
+    }
     if (state.passengers.count > 0) {
       toast('Släpp av passagerarna först!');
       return;
@@ -18887,6 +19939,11 @@ const ArchHelpers = {
     state.money -= price;
     state.ownedAirports[airportId] = { runways: (ap.runways ? ap.runways.length : 0), sessionPaid: 0 };
     toast(`🎉 Du köpte ${ap.name}! $1 000/minut medan du spelar (max $20 000 per spelomgång).`);
+    if (airportId === F18_UNLOCK_AIRPORT) {
+      toast('🎁 Belöning upplåst: F/A-18E Super Hornet! Välj planet i HUD-menyn ovanför.');
+      const b = document.getElementById('fs-btn-f18');
+      if (b) b.disabled = false;
+    }
   }
 
   function refuelModes() {
@@ -19099,6 +20156,7 @@ const ArchHelpers = {
     }
     document.getElementById('fs-plane').textContent = mod.planeName;
     document.getElementById('fs-pax').textContent = `${state.passengers.count} / ${mod.maxPassengers}`;
+    refreshF18Button();
     document.getElementById('fs-abort').style.display = state.passengers.count > 0 ? 'inline-block' : 'none';
     document.getElementById('fs-fuel').textContent = `${Math.round(curFuel).toLocaleString()} / ${mod.maxFuel.toLocaleString()} L`;
     document.getElementById('fs-fuel-bar').style.width = `${Math.round((curFuel / mod.maxFuel) * 100)}%`;
@@ -19146,6 +20204,16 @@ const ArchHelpers = {
   document.getElementById('fs-btn-cessna').onclick = () => selectPlane('cessna');
   document.getElementById('fs-btn-boeing').onclick = () => selectPlane('boeing');
   document.getElementById('fs-btn-gripen').onclick = () => selectPlane('gripen');
+  document.getElementById('fs-btn-f18').onclick = () => selectPlane('f18');
+  function refreshF18Button() {
+    const b = document.getElementById('fs-btn-f18');
+    if (b) {
+      const un = f18Unlocked();
+      b.disabled = !un;
+      b.textContent = un ? 'F/A-18 🎁 (belöning)' : 'F/A-18 🔒 (belöning)';
+    }
+  }
+  refreshF18Button();
   document.getElementById('fs-open-garage').onclick = () => openModal('garage');
   document.getElementById('fs-open-fuel').onclick = () => openModal('fuel');
   document.getElementById('fs-open-pax').onclick = () => openModal('terminal');
