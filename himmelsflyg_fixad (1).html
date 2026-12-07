@@ -9217,7 +9217,6 @@ const ArchHelpers = {
     // Var höghus placeras i sin stad (nycklarna måste matcha EUROPE_DATA.cities).
     const HIGHRISE_PLACEMENTS = {
       'London': ['01-shard', '15-skygarden'],
-      'Stockholm': ['02-torso'],
       'Frankfurt / Rhen': ['03-trisky', '17-obelisk'],
       'Paris': ['04-tourfirst'],
       'Moskva': ['05-federation'],
@@ -9235,6 +9234,1693 @@ const ArchHelpers = {
       'Berlin': ['19-loggia'],
       'Aten': ['20-eurogate']
     };
+
+    // =====================================================================
+    // MODUL 3.7: STOCKHOLM INNERSTAD (portered 3D-modell: Gamla Stan,
+    // Norrmalm, Södermalm, Östermalm, Vasastan, Kungsholmen, Djurgården)
+    // Vägnät med motorvägar/avenyer/stadsgator, cirkulationsplatser, broar,
+    // järnväg, rörlig trafik (bilar, bussar, tåg, färjor), 7 arkitekturstilar
+    // och 27 landmärkeskolliderare. Skala: 1 km = 7.4 modellenheter.
+    // =====================================================================
+    const STOCKHOLM_MODEL_SCALE = 0.62;
+    const createStockholmCityModel = (function () {
+    const STOCKHOLM_SC = 7.4;
+    const STOCKHOLM_ROADS = [
+      // ---------- MOTORVÄGAR, TRAFIKPLATSER & LEDER (M) ----------
+      { n: 'E4/E20 Essingeleden', t: 'M', p: [[-5.5,5.5],[-5.2,3.5],[-5.8,1.8],[-6.2,0.2],[-6.3,-1.5],[-6.0,-3.5],[-5.8,-5.5],[-5.3,-7.5]] },
+      { n: 'Centralbron (Motorled)', t: 'M', p: [[-1.32,1.25],[-0.92,1.02],[-0.58,0.78],[-0.42,0.52],[-0.34,0.24],[-0.16,-0.04]] },
+      { n: 'Slussen Västra Trafikplatsramp', t: 'M', p: [[-0.22,0.14],[-0.34,-0.04],[-0.26,-0.16],[-0.04,-0.16]] },
+      { n: 'Slussen Östra Trafikplatsramp', t: 'M', p: [[0.14,0.10],[0.20,-0.04],[0.12,-0.14],[-0.02,-0.12]] },
+      { n: 'Tegelbacken Viadukt & Påfart', t: 'M', p: [[-1.12,1.06],[-0.88,1.12],[-0.68,0.96],[-0.58,0.78]] },
+      { n: 'Södra länken', t: 'M', p: [[-5.6,-3.4],[-4.2,-2.3],[-3.0,-2.1],[-1.0,-1.9],[1.0,-1.7],[2.5,-1.6],[3.5,-1.2]] },
+      { n: 'Värmdöleden', t: 'M', p: [[3.5,-1.2],[5.0,-1.0],[7.0,-0.6]] },
+      { n: 'Nynäsvägen', t: 'M', p: [[1.8,-2.8],[2.0,-5.0],[2.5,-8.0]] },
+      { n: 'Norra länken', t: 'M', p: [[-1.9,5.2],[-1.2,4.0],[0.2,3.3],[1.5,3.0],[2.5,2.2]] },
+      { n: 'E18 Roslagsvägen', t: 'M', p: [[-0.4,3.0],[0.0,5.0],[0.4,8.0]] },
+      { n: 'Klarastrandsleden', t: 'M', p: [[-3.9,1.4],[-2.8,2.2],[-2.0,3.0],[-1.8,4.0],[-1.6,4.6]] },
+      { n: 'E4 Uppsalavägen', t: 'M', p: [[-1.6,4.6],[-1.9,5.2],[-1.9,6.2],[-1.5,7.5]] },
+      { n: 'Hammarbyleden', t: 'M', p: [[1.9,-2.2],[2.2,-1.5],[2.7,-0.6],[3.2,0.0]] },
+      { n: 'Johanneshovsbron', t: 'M', p: [[1.52,-1.55],[1.82,-1.12],[2.08,-0.68]] },
+      { n: 'Södertäljevägen (E4/E20 syd)', t: 'M', p: [[-5.8,-3.5],[-6.6,-4.8],[-7.6,-6.5]] },
+
+      // ---------- BROAR ÖVER STRÖMMEN, MÄLAREN & VIKARNA (A) ----------
+      { n: 'Guldbron (Slussen)', t: 'A', p: [[0.10,0.12],[0.06,0.04],[0.02,-0.08]] },
+      { n: 'Strömbron', t: 'A', p: [[0.10,1.08],[0.12,0.95],[0.14,0.82]] },
+      { n: 'Norrbro', t: 'A', p: [[-0.17,1.08],[-0.15,0.93],[-0.13,0.81]] },
+      { n: 'Vasabron', t: 'A', p: [[-0.78,1.05],[-0.64,0.89],[-0.50,0.74]] },
+      { n: 'Stadshusbron', t: 'A', p: [[-1.24,0.98],[-1.12,1.02],[-0.98,1.06]] },
+      { n: 'Kungsbron', t: 'A', p: [[-1.82,1.24],[-1.62,1.34],[-1.44,1.42]] },
+      { n: 'Barnhusbron', t: 'A', p: [[-1.92,1.44],[-1.68,1.54],[-1.44,1.62]] },
+      { n: 'Sankt Eriksbron', t: 'A', p: [[-2.35,1.64],[-2.12,1.77],[-1.9,1.9]] },
+      { n: 'Djurgårdsbron', t: 'A', p: [[1.42,1.30],[1.43,1.20],[1.44,1.10]] },
+      { n: 'Skeppsholmsbron', t: 'A', p: [[0.48,0.88],[0.62,0.81],[0.76,0.74]] },
+      { n: 'Kastellholmsbron', t: 'S', p: [[1.16,0.40],[1.20,0.34],[1.24,0.28]] },
+      { n: 'Västerbron', t: 'A', p: [[-3.3,-0.5],[-3.6,0.0],[-3.9,0.7],[-4.1,1.3]] },
+      { n: 'Liljeholmsbron', t: 'A', p: [[-3.3,-0.52],[-3.52,-0.88],[-3.76,-1.26]] },
+      { n: 'Årstabroarna', t: 'A', p: [[-1.78,-1.65],[-1.66,-2.0],[-1.54,-2.35]] },
+      { n: 'Danvikstullsbron', t: 'A', p: [[2.02,-0.98],[2.64,-1.05],[3.28,-1.12]] },
+
+      // ---------- NORRMALM / VASASTAN / CITY (A & S) ----------
+      { n: 'Sveavägen', t: 'A', p: [[-0.48,1.26],[-0.62,1.95],[-0.88,2.65],[-1.12,3.15],[-1.36,3.9],[-1.6,4.5]] },
+      { n: 'Drottninggatan', t: 'A', p: [[-0.36,1.06],[-0.56,1.52],[-0.82,2.15],[-1.18,2.95]] },
+      { n: 'Kungsgatan', t: 'A', p: [[-1.44,1.42],[-0.78,1.52],[-0.16,1.64]] },
+      { n: 'Birger Jarlsgatan', t: 'A', p: [[0.14,1.22],[0.02,1.68],[-0.18,2.45],[-0.45,3.2]] },
+      { n: 'Odengatan', t: 'A', p: [[-2.0,3.0],[-1.2,3.0],[-0.3,3.1],[0.7,3.3]] },
+      { n: 'Torsgatan', t: 'A', p: [[-1.44,1.62],[-1.85,2.28],[-2.25,2.95],[-2.55,3.38]] },
+      { n: 'Norra Stationsgatan', t: 'A', p: [[-2.62,3.38],[-2.05,3.68],[-1.42,3.96]] },
+      { n: 'Sankt Eriksgatan', t: 'A', p: [[-2.5,1.4],[-1.9,1.9],[-1.2,2.2],[-1.75,3.32]] },
+      { n: 'Regeringsgatan', t: 'A', p: [[-0.24,1.12],[-0.32,1.52],[-0.38,1.92],[-0.44,2.35]] },
+      { n: 'Klarabergsgatan', t: 'A', p: [[-1.12,1.18],[-0.76,1.28],[-0.46,1.35]] },
+      { n: 'Vasagatan', t: 'A', p: [[-0.98,1.06],[-1.12,1.36],[-1.32,1.76]] },
+      { n: 'Hamngatan', t: 'A', p: [[-0.52,1.32],[-0.14,1.26],[0.36,1.24]] },
+      { n: 'Kungsträdgårdsgatan', t: 'S', p: [[0.06,1.08],[0.02,1.32],[-0.02,1.56]] },
+      { n: 'Södra Blasieholmshamnen', t: 'A', p: [[0.14,1.05],[0.24,0.88],[0.48,0.86]] },
+      { n: 'Mäster Samuelsgatan', t: 'S', p: [[-1.08,1.32],[-0.55,1.40],[0.04,1.46]] },
+      { n: 'Olof Palmes gata', t: 'S', p: [[-1.18,1.68],[-0.62,1.76],[-0.08,1.82]] },
+      { n: 'Holländargatan', t: 'S', p: [[-0.64,1.58],[-0.78,2.18],[-0.96,2.85]] },
+      { n: 'Dalagatan', t: 'S', p: [[-1.25,1.62],[-1.42,2.42],[-1.64,3.32]] },
+      { n: 'Upplandsgatan', t: 'S', p: [[-1.05,1.52],[-1.22,2.35],[-1.44,3.28]] },
+      { n: 'Kungstensgatan', t: 'S', p: [[-1.72,2.52],[-1.05,2.58],[-0.35,2.65]] },
+      { n: 'Rådmansgatan', t: 'S', p: [[-1.52,2.24],[-0.82,2.3],[-0.12,2.36]] },
+      { n: 'Arsenalsgatan', t: 'S', p: [[-0.22,1.16],[0.06,1.14],[0.34,1.10]] },
+      { n: 'Jakobsbergsgatan', t: 'S', p: [[-0.54,1.46],[-0.16,1.48],[0.12,1.50]] },
+
+      // ---------- ÖSTERMALM (A & S) ----------
+      { n: 'Strandvägen', t: 'A', p: [[0.42,1.26],[0.92,1.28],[1.42,1.29]] },
+      { n: 'Djurgårdsvägen', t: 'A', p: [[1.44,1.12],[1.78,0.88],[2.45,0.72],[3.4,0.6]] },
+      { n: 'Valhallavägen', t: 'A', p: [[0.3,1.9],[1.0,2.3],[1.8,2.8],[2.5,3.2]] },
+      { n: 'Karlavägen', t: 'A', p: [[-0.1,2.0],[0.5,2.1],[1.15,2.22],[1.75,2.35]] },
+      { n: 'Lidingövägen', t: 'A', p: [[1.8,2.8],[3.0,3.2],[4.5,3.4],[6.0,3.0]] },
+      { n: 'Narvavägen', t: 'A', p: [[1.15,1.29],[1.24,1.82],[1.34,2.34],[1.42,2.62]] },
+      { n: 'Sturegatan', t: 'A', p: [[-0.02,1.68],[0.16,2.06],[0.48,2.45]] },
+      { n: 'Storgatan', t: 'A', p: [[0.46,1.48],[1.02,1.54],[1.62,1.60]] },
+      { n: 'Linnégatan', t: 'A', p: [[0.14,1.72],[0.85,1.82],[1.55,1.90]] },
+      { n: 'Humlegårdsgatan', t: 'S', p: [[-0.08,1.64],[0.24,1.66],[0.54,1.68]] },
+      { n: 'Nybrogatan', t: 'S', p: [[0.44,1.32],[0.52,1.78],[0.62,2.24]] },
+      { n: 'Sibyllegatan', t: 'S', p: [[0.62,1.30],[0.72,1.78],[0.84,2.32]] },
+      { n: 'Artillerigatan', t: 'S', p: [[0.82,1.29],[0.92,1.78],[1.04,2.32]] },
+      { n: 'Skeppargatan', t: 'S', p: [[0.98,1.29],[1.08,1.78],[1.18,2.32]] },
+      { n: 'Brahegatan', t: 'S', p: [[0.24,1.68],[0.34,2.08],[0.44,2.42]] },
+      { n: 'Jungfrugatan', t: 'S', p: [[0.72,1.52],[0.82,1.95],[0.92,2.38]] },
+      { n: 'Styrmansgatan', t: 'S', p: [[1.06,1.30],[1.14,1.68],[1.22,2.05]] },
+      { n: 'Kommendörsgatan', t: 'S', p: [[0.28,1.88],[0.88,1.96],[1.42,2.04]] },
+      { n: 'Östermalmsgatan', t: 'S', p: [[0.12,2.14],[0.78,2.26],[1.48,2.42]] },
+
+      // ---------- KUNGSHOLMEN / SOLNA (A & S) ----------
+      { n: 'Hantverkargatan', t: 'A', p: [[-1.24,0.98],[-1.9,1.06],[-3.0,1.2],[-3.9,1.4]] },
+      { n: 'Norr Mälarstrand', t: 'A', p: [[-1.32,0.90],[-2.25,0.98],[-3.15,1.08],[-4.02,1.24]] },
+      { n: 'Fleminggatan', t: 'A', p: [[-1.88,1.46],[-2.12,2.15],[-2.35,2.78]] },
+      { n: 'Kungsholmsgatan', t: 'S', p: [[-1.82,1.24],[-2.75,1.38],[-3.75,1.52]] },
+      { n: 'Scheelegatan', t: 'S', p: [[-1.72,0.98],[-1.84,1.35],[-1.95,1.72]] },
+      { n: 'Polhemsgatan', t: 'S', p: [[-2.08,1.02],[-2.18,1.45],[-2.28,1.88]] },
+      { n: 'Bergsgatan', t: 'S', p: [[-1.65,1.12],[-2.25,1.22],[-2.85,1.32]] },
+      { n: 'Lindhagensgatan', t: 'A', p: [[-4.15,1.34],[-4.42,2.05],[-4.68,2.72]] },
+      { n: 'Drottningholmsvägen', t: 'A', p: [[-4.1,1.3],[-5.0,2.2],[-6.0,2.5],[-7.5,2.0]] },
+      { n: 'Tranebergsbron', t: 'A', p: [[-5.3,2.5],[-5.8,3.2],[-6.3,3.8]] },
+      { n: 'Solnavägen', t: 'A', p: [[-1.8,4.0],[-3.0,4.6],[-4.5,5.0]] },
+
+      // ---------- GAMLA STAN & RIDDARHOLMEN (A & S) ----------
+      { n: 'Skeppsbron', t: 'A', p: [[0.14,0.10],[0.24,0.44],[0.22,0.74],[0.12,0.82]] },
+      { n: 'Munkbroleden', t: 'A', p: [[-0.44,0.74],[-0.38,0.44],[-0.24,0.12]] },
+      { n: 'Slottsbacken', t: 'S', p: [[-0.08,0.66],[0.06,0.66],[0.22,0.66]] },
+      { n: 'Västerlånggatan', t: 'S', p: [[-0.22,0.72],[-0.25,0.44],[-0.16,0.16]] },
+      { n: 'Österlånggatan', t: 'S', p: [[0.14,0.68],[0.18,0.42],[0.12,0.16]] },
+      { n: 'Stora Nygatan', t: 'S', p: [[-0.28,0.68],[-0.29,0.42],[-0.20,0.16]] },
+      { n: 'Lilla Nygatan', t: 'S', p: [[-0.34,0.65],[-0.34,0.42],[-0.26,0.20]] },
+      { n: 'Prästgatan', t: 'S', p: [[-0.16,0.68],[-0.18,0.44],[-0.10,0.20]] },
+      { n: 'Svartmangatan', t: 'S', p: [[-0.05,0.56],[-0.02,0.38],[0.02,0.18]] },
+      { n: 'Köpmangatan', t: 'S', p: [[-0.06,0.54],[0.08,0.54],[0.20,0.54]] },
+      { n: 'Tyska Brinken', t: 'S', p: [[-0.25,0.44],[-0.05,0.44],[0.16,0.44]] },
+      { n: 'Kåkbrinken', t: 'S', p: [[-0.34,0.52],[-0.16,0.52],[-0.05,0.52]] },
+      { n: 'Riddarholmskajen', t: 'S', p: [[-0.72,0.68],[-0.78,0.50],[-0.70,0.34]] },
+
+      // ---------- SÖDERMALM & HAMMARBY SJÖSTAD (A & S) ----------
+      { n: 'Söder Mälarstrand', t: 'A', p: [[-0.02,-0.06],[-0.95,-0.15],[-2.05,-0.25],[-3.18,-0.36]] },
+      { n: 'Hornsgatan', t: 'A', p: [[-0.04,-0.16],[-0.82,-0.34],[-1.62,-0.50],[-2.5,-0.56],[-3.3,-0.5]] },
+      { n: 'Götgatan', t: 'A', p: [[0.02,-0.12],[0.14,-0.68],[0.28,-1.28],[0.58,-1.95],[1.15,-2.65]] },
+      { n: 'Folkungagatan', t: 'A', p: [[0.18,-0.68],[0.95,-0.78],[1.85,-0.92]] },
+      { n: 'Ringvägen', t: 'A', p: [[-2.0,-1.1],[-0.8,-1.5],[0.6,-1.7],[1.7,-1.7]] },
+      { n: 'Katarinavägen/Stadsgårdsleden', t: 'A', p: [[0.06,-0.08],[0.78,-0.28],[1.58,-0.48],[2.5,-0.74]] },
+      { n: 'Skanstullsbron', t: 'A', p: [[1.7,-1.4],[2.0,-1.1],[2.2,-0.7]] },
+      { n: 'Renstiernas gata', t: 'A', p: [[0.82,-0.32],[0.96,-0.92],[1.12,-1.65]] },
+      { n: 'Sankt Paulsgatan', t: 'S', p: [[-0.06,-0.32],[-0.72,-0.46],[-1.42,-0.58]] },
+      { n: 'Wollmar Yxkullsgatan', t: 'S', p: [[-0.12,-0.48],[-0.82,-0.62],[-1.58,-0.74]] },
+      { n: 'Brännkyrkagatan', t: 'S', p: [[-0.12,-0.24],[-0.85,-0.38],[-1.65,-0.52]] },
+      { n: 'Krukmakargatan', t: 'S', p: [[-0.75,-0.56],[-1.45,-0.68],[-2.15,-0.78]] },
+      { n: 'Högbergsgatan', t: 'S', p: [[-0.85,-0.72],[-0.08,-0.58],[0.78,-0.62]] },
+      { n: 'Tjärhovsgatan', t: 'S', p: [[0.22,-0.54],[0.98,-0.64],[1.78,-0.76]] },
+      { n: 'Åsögatan', t: 'S', p: [[-0.38,-0.94],[0.65,-1.04],[1.88,-1.18]] },
+      { n: 'Bondegatan', t: 'S', p: [[0.3,-1.1],[1.1,-1.15],[1.9,-1.3]] },
+      { n: 'Skånegatan', t: 'S', p: [[0.16,-1.02],[0.95,-1.08],[1.72,-1.16]] },
+      { n: 'Katarina Bangata', t: 'S', p: [[0.42,-0.88],[0.56,-1.32],[0.72,-1.72]] },
+      { n: 'Östgötagatan', t: 'S', p: [[0.38,-0.52],[0.48,-1.12],[0.58,-1.68]] },
+      { n: 'Nytorgsgatan', t: 'S', p: [[0.64,-0.55],[0.74,-1.12],[0.84,-1.65]] },
+      { n: 'Erstagatan', t: 'S', p: [[1.28,-0.48],[1.38,-0.95],[1.48,-1.45]] },
+      { n: 'Rosenlundsgatan', t: 'S', p: [[-0.6,-0.88],[-0.15,-0.95],[0.35,-1.02]] },
+      { n: 'Torkel Knutssonsgatan', t: 'S', p: [[-1.18,-0.24],[-1.02,-0.68],[-0.86,-1.12]] },
+      { n: 'Timmermansgatan', t: 'S', p: [[-0.65,-0.22],[-0.52,-0.85],[-0.4,-1.48]] },
+      { n: 'Lugnets Allé (Hammarby Sjöstad)', t: 'A', p: [[1.82,-1.82],[2.48,-1.62],[3.18,-1.36]] }
+    ];
+
+    const STOCKHOLM_ROUNDABOUTS = [
+      { n: 'Sergels Torg Cirkulationsplats', e: -0.52, nCoord: 1.32, rOuter: 1.45, rInner: 0.62, landmark: 'obelisk' },
+      { n: 'Karlaplan Cirkulationsplats', e: 1.24, nCoord: 2.22, rOuter: 1.55, rInner: 0.72, landmark: 'fountain' },
+      { n: 'Stureplan Trafiknav', e: 0.02, nCoord: 1.68, rOuter: 1.25, rInner: 0.45, landmark: 'svampen' },
+      { n: 'Nybroplan Trafikplats', e: 0.42, nCoord: 1.26, rOuter: 1.25, rInner: 0.45, landmark: 'garden' },
+      { n: 'Odenplan Trafiknav', e: -1.12, nCoord: 3.05, rOuter: 1.30, rInner: 0.50, landmark: 'garden' },
+      { n: 'Hornstull Cirkulationsplats', e: -3.28, nCoord: -0.52, rOuter: 1.35, rInner: 0.52, landmark: 'garden' },
+      { n: 'Fridhemsplan Trafiknav', e: -2.48, nCoord: 1.42, rOuter: 1.30, rInner: 0.48, landmark: 'garden' },
+      { n: 'Medborgarplatsen Trafiknav', e: 0.22, nCoord: -0.78, rOuter: 1.25, rInner: 0.45, landmark: 'garden' }
+    ];
+
+
+    function createAsphaltTexture(type) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = type === 'M' ? '#1e242d' : type === 'A' ? '#2c3440' : '#3a4351';
+      ctx.fillRect(0, 0, 256, 256);
+
+      for (let i = 0; i < 2400; i++) {
+        const x = (i * 73) % 256;
+        const y = (i * 137) % 256;
+        const v = 36 + (i % 22);
+        ctx.fillStyle = `rgb(${v},${v + 3},${v + 7})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      ctx.fillStyle = type === 'M' ? '#cbd5e1' : '#e2e8f0';
+      ctx.fillRect(0, 0, 20, 256);
+      ctx.fillRect(236, 0, 20, 256);
+
+      if (type === 'M') {
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(122, 0, 4, 256);
+        ctx.fillRect(130, 0, 4, 256);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
+        for (let y = 12; y < 256; y += 64) {
+          ctx.fillRect(66, y, 4, 34);
+          ctx.fillRect(186, y, 4, 34);
+        }
+      } else if (type === 'A') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+        for (let y = 16; y < 256; y += 64) {
+          ctx.fillRect(125, y, 6, 32);
+        }
+      } else {
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.55)';
+        for (let y = 24; y < 256; y += 80) {
+          ctx.fillRect(126, y, 4, 26);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createRailwayTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#5c3c2e';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.fillStyle = '#3b251c';
+      for (let y = 0; y < 256; y += 16) {
+        ctx.fillRect(22, y, 92, 7);
+        ctx.fillRect(142, y, 92, 7);
+      }
+
+      ctx.fillStyle = '#cbd5e1';
+      [38, 96, 158, 216].forEach(rx => {
+        ctx.fillRect(rx, 0, 5, 256);
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createGrassTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#4f8a3e';
+      ctx.fillRect(0, 0, 256, 256);
+
+      const shades = ['#3f7530', '#5c9c49', '#6ab056', '#356627'];
+      for (let i = 0; i < 3600; i++) {
+        const x = (i * 53) % 256;
+        const y = (i * 97) % 256;
+        ctx.fillStyle = shades[i % shades.length];
+        ctx.fillRect(x, y, 2, 3);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(36, 36);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    function createBuildingFacadeTexture(style) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 256;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = style === 'modern' ? '#1e293b' : style === 'medieval' ? '#e7d5b8' : '#ede6d8';
+      ctx.fillRect(0, 0, 256, 256);
+
+      const cols = style === 'modern' ? 10 : 7;
+      const rows = style === 'modern' ? 10 : 7;
+      const cw = 256 / cols;
+      const ch = 256 / rows;
+      const padX = style === 'modern' ? 3 : 7;
+      const padY = style === 'modern' ? 3 : 6;
+
+      for (let r = 0; r < rows; r++) {
+        for (let col = 0; col < cols; col++) {
+          const hash = Math.sin((r * 41 + col * 83 + (style === 'modern' ? 7 : 3)) * 12.9898) * 43758.5453;
+          const f = hash - Math.floor(hash);
+          if (style === 'modern') {
+            ctx.fillStyle = f > 0.65 ? '#fef08a' : f > 0.32 ? '#38bdf8' : '#0f172a';
+          } else {
+            ctx.fillStyle = f > 0.68 ? '#fde68a' : f > 0.28 ? '#1e293b' : '#334155';
+          }
+          ctx.fillRect(col * cw + padX, r * ch + padY, cw - padX * 2, ch - padY * 2);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+
+    function pointInPoly(px, pz, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], zi = poly[i][1];
+        const xj = poly[j][0], zj = poly[j][1];
+        const intersect = ((zi > pz) !== (zj > pz)) &&
+          (px < ((xj - xi) * (pz - zi)) / (zj - zi + 1e-12) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    const POLY_GAMLA_STAN = [
+      [-0.36, 0.12], [-0.44, 0.36], [-0.38, 0.62], [-0.24, 0.81],
+      [0.14, 0.82], [0.27, 0.64], [0.28, 0.38], [0.22, 0.15],
+      [0.05, 0.07], [-0.18, 0.07]
+    ];
+
+    const POLY_RIDDARHOLMEN = [
+      [-0.78, 0.33], [-0.84, 0.54], [-0.71, 0.73],
+      [-0.49, 0.72], [-0.44, 0.48], [-0.54, 0.31]
+    ];
+
+    const POLY_HELGEANDSHOLMEN = [
+      [-0.40, 0.84], [-0.40, 0.99], [-0.03, 0.99], [-0.02, 0.85]
+    ];
+
+    const POLY_SKEPPSHOLMEN = [
+      [0.68, 0.56], [0.73, 0.79], [0.92, 0.87], [1.14, 0.77],
+      [1.25, 0.54], [1.17, 0.38], [0.92, 0.37], [0.75, 0.44]
+    ];
+
+    const POLY_LANGHOLMEN = [
+      [-3.18, -0.26], [-3.18, -0.05], [-1.75, -0.05], [-1.75, -0.24]
+    ];
+
+    function getStockholmTerrainHeight(wx, wz) {
+      const e = wx / STOCKHOLM_SC;
+      const n = -wz / STOCKHOLM_SC;
+
+      // 1. Öarna mitt i strömmen
+      if (pointInPoly(e, n, POLY_GAMLA_STAN)) return 2.55;
+      if (pointInPoly(e, n, POLY_RIDDARHOLMEN)) return 2.25;
+      if (pointInPoly(e, n, POLY_HELGEANDSHOLMEN)) return 1.95;
+      if (Math.hypot((e + 0.57) / 0.095, (n - 0.87) / 0.085) < 1.0) return 1.95;
+      if (pointInPoly(e, n, POLY_SKEPPSHOLMEN)) return 2.65;
+      if (Math.hypot((e - 1.25) / 0.145, (n - 0.22) / 0.135) < 1.0) return 2.35;
+      if (Math.hypot((e - 1.75) / 0.15, (n - 0.30) / 0.13) < 1.0) return 2.15;
+      if (pointInPoly(e, n, POLY_LANGHOLMEN)) return 2.3;
+      if (Math.hypot((e + 5.95) / 0.75, (n + 0.15) / 0.58) < 1.0) return 2.6;
+      if (Math.hypot((e + 5.15) / 0.45, (n - 0.65) / 0.35) < 1.0) return 2.2;
+
+      // 2. Klara sjö / Barnhusviken / Karlbergssjön
+      const klaraCenterE = -1.36 - Math.max(0, (n - 1.0) * 1.15);
+      if (n >= 1.0 && n <= 2.95 && Math.abs(e - klaraCenterE) < 0.18) {
+        return -1.45;
+      }
+
+      // 3. Ulvsundasjön / Tranebergssundet
+      if (e >= -8.5 && e <= -4.5 && n >= 2.75 && n <= 3.45) {
+        return -1.5;
+      }
+
+      // 4. Djurgårdsbrunnsviken
+      if (e >= 1.42 && e <= 4.8 && n >= 1.14 && n <= 1.32) {
+        return -1.45;
+      }
+
+      // 5. Årstaviken & Hammarby sjö
+      let hammarbyN = -2.1;
+      if (e > 0.2) {
+        hammarbyN = -2.1 + Math.min(1.85, (e - 0.2) * 0.56);
+      } else if (e < -2.6) {
+        hammarbyN = -1.55 + (e + 2.6) * 0.65;
+      }
+      if (e >= -4.2 && e <= 3.15 && Math.abs(n - hammarbyN) < 0.24) {
+        return -1.5;
+      }
+
+      // 6. Norra strandlinjen
+      let northShoreN = 1.06;
+      if (e < -1.24) {
+        northShoreN = e > -1.45 ? 0.89 : 0.96 + Math.min(0.32, (-e - 1.45) * 0.08);
+      } else if (e < 0.14) {
+        northShoreN = 1.06;
+      } else if (e < 0.58) {
+        if (e < 0.48) northShoreN = 0.83 + Math.abs(e - 0.34) * 0.25;
+        else northShoreN = 0.83 + (e - 0.48) * 3.8;
+      } else if (e < 1.44) {
+        northShoreN = 1.28;
+      } else {
+        if (e < 1.68) northShoreN = 1.14 - (e - 1.44) * 3.2;
+        else northShoreN = 0.36 - Math.min(0.15, (e - 1.68) * 0.04);
+      }
+
+      // 7. Södra strandlinjen
+      let southShoreN = -0.05;
+      if (e < -0.10) {
+        southShoreN = -0.05 + (e + 0.10) * 0.10;
+      } else if (e < 0.16) {
+        southShoreN = -0.05;
+      } else {
+        southShoreN = -0.05 - Math.min(1.05, (e - 0.16) * 0.26);
+      }
+
+      if (n > southShoreN && n < northShoreN) {
+        return -1.75;
+      }
+
+      // 8. Topografi på land (inkl. Södermalms brant)
+      let h = 2.05;
+      if (n <= southShoreN && n > -2.0 && e > -3.6 && e < 2.6) {
+        const distFromCliff = southShoreN - n;
+        if (distFromCliff < 0.12) {
+          h = 1.55;
+        } else {
+          h = 2.1 + Math.min(2.6, (distFromCliff - 0.12) * 5.5);
+        }
+      } else {
+        const hill = Math.sin(e * 0.7 + 0.3) * Math.cos(n * 0.8) * 0.65;
+        const northRise = n > 2.4 ? 0.9 : 0;
+        h = Math.max(1.45, 2.05 + hill + northRise);
+      }
+      return h;
+    }
+
+    function isProtectedParkOrLandmark(wx, wz) {
+      const e = wx / STOCKHOLM_SC;
+      const n = -wz / STOCKHOLM_SC;
+
+      // Parker & grönområden
+      if (e >= 1.34 && e <= 4.8 && n >= 0.15 && n <= 1.15) return true;
+      if (e >= 0.62 && e <= 1.45 && n >= 0.05 && n <= 0.92) return true;
+      if (e >= -0.68 && e <= 0.02 && n >= 0.80 && n <= 1.02) return true;
+      if (e >= -0.22 && e <= 0.04 && n >= 1.10 && n <= 1.54) return true;
+      if (e >= 0.18 && e <= 0.45 && n >= 1.18 && n <= 1.44) return true;
+      if (e >= -0.05 && e <= 0.36 && n >= 1.85 && n <= 2.38) return true;
+      if (e >= -1.68 && e <= -0.92 && n >= 2.45 && n <= 2.98) return true;
+      if (e >= -4.45 && e <= -3.55 && n >= 1.08 && n <= 1.56) return true;
+      if (e >= -2.45 && e <= -1.12 && n >= -1.78 && n <= -1.24) return true;
+      if (e >= -1.65 && e <= -0.35 && n >= -0.26 && n <= -0.08) return true;
+      if (e >= 0.32 && e <= 1.95 && n >= -0.58 && n <= -0.14) return true;
+      if (e >= 1.15 && e <= 1.68 && n >= -1.58 && n <= -1.14) return true;
+      if (e >= 2.15 && e <= 4.2 && n >= 1.58 && n <= 2.75) return true;
+
+      // Landmärkestomter
+      if (Math.hypot(e + 1.26, n - 0.95) < 0.34) return true;
+      if (Math.hypot(e + 0.02, n - 0.72) < 0.25) return true;
+      if (Math.hypot(e - 0.36, n - 0.92) < 0.22) return true;
+      if (e >= -1.55 && e <= -0.92 && n >= 1.04 && n <= 1.85) return true;
+      if (Math.hypot(e - 0.02, n + 0.04) < 0.24) return true;
+      if (Math.hypot(e - 0.95, n + 2.75) < 0.75) return true;
+      if (Math.hypot(e + 0.98, n - 2.76) < 0.28) return true;
+      if (Math.hypot(e + 1.60, n - 3.25) < 0.28) return true;
+
+      return false;
+    }
+
+    function distToSegmentSq(px, pz, ax, az, bx, bz) {
+      const vx = bx - ax;
+      const vz = bz - az;
+      const lenSq = vx * vx + vz * vz;
+      if (lenSq < 1e-8) {
+        const dx = px - ax;
+        const dz = pz - az;
+        return dx * dx + dz * dz;
+      }
+      let t = ((px - ax) * vx + (pz - az) * vz) / lenSq;
+      if (t < 0) t = 0;
+      else if (t > 1) t = 1;
+      const cx = ax + t * vx;
+      const cz = az + t * vz;
+      const dx = px - cx;
+      const dz = pz - cz;
+      return dx * dx + dz * dz;
+    }
+
+    /**
+     * =========================================================================
+     * DEL 4: BYGG VÄGNÄT, RONDELLER, KVARTER, PARKER, LANDMÄRKEN & HAMNAR
+     * =========================================================================
+     */
+    const WIDTH = { M: 1.55, A: 1.02, S: 0.64 };
+    const STEP = 0.34;
+
+
+    return function buildStockholmCityModel(root) {
+      const city = { x: 0, z: 0 };
+      const toW = (e, n) => [city.x + e * STOCKHOLM_SC, city.z - n * STOCKHOLM_SC];
+
+      // 1. Högupplöst mark- och sjöbottenmesh
+      const mapSize = 140;
+      const segs = 260;
+      const terrainGeo = new THREE.PlaneGeometry(mapSize, mapSize, segs, segs);
+      terrainGeo.rotateX(-Math.PI / 2);
+
+      const posAttr = terrainGeo.attributes.position;
+      const colors = new Float32Array(posAttr.count * 3);
+      const colPark = new THREE.Color(0x5da04a);
+      const colUrban = new THREE.Color(0xd6d0c4);
+      const colQuay = new THREE.Color(0xe7e2d8);
+      const colBed = new THREE.Color(0x091f24);
+      const tmpC = new THREE.Color();
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        const h = getStockholmTerrainHeight(vx, vz);
+        posAttr.setY(i, h);
+
+        if (h < 0.8) {
+          tmpC.copy(colBed);
+        } else if (isProtectedParkOrLandmark(vx, vz)) {
+          tmpC.copy(colPark);
+        } else if (h < 1.65) {
+          tmpC.copy(colQuay);
+        } else {
+          tmpC.copy(colUrban);
+        }
+        colors[i * 3] = tmpC.r;
+        colors[i * 3 + 1] = tmpC.g;
+        colors[i * 3 + 2] = tmpC.b;
+      }
+      terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      terrainGeo.computeVertexNormals();
+
+      const grassTex = createGrassTexture();
+      const terrainMesh = new THREE.Mesh(
+        terrainGeo,
+        new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          map: grassTex,
+          roughness: 0.9,
+          metalness: 0.04
+        })
+      );
+      terrainMesh.receiveShadow = true;
+      root.add(terrainMesh);
+
+      // 2. Djup smaragd-marinblå vattenyta
+      const waterGeo = new THREE.PlaneGeometry(mapSize, mapSize, 1, 1);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0f3b40,
+        roughness: 0.16,
+        metalness: 0.15,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.14,
+        transparent: true,
+        opacity: 0.92
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = 0.8;
+      waterMesh.receiveShadow = true;
+      root.add(waterMesh);
+
+      // 3. Bygg alla vägar & broar
+      const mats = {
+        M: new THREE.MeshStandardMaterial({
+          map: createAsphaltTexture('M'),
+          roughness: 0.76,
+          metalness: 0.08,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3
+        }),
+        A: new THREE.MeshStandardMaterial({
+          map: createAsphaltTexture('A'),
+          roughness: 0.84,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3
+        }),
+        S: new THREE.MeshStandardMaterial({
+          map: createAsphaltTexture('S'),
+          roughness: 0.9,
+          polygonOffset: true,
+          polygonOffsetFactor: -3,
+          polygonOffsetUnits: -3
+        })
+      };
+
+      const piers = [];
+      const roadSegments = [];
+      const footprints = [];
+      const landmarkColliders = [];
+      const trafficVehicles = [];
+      const lampPositions = [];
+      const intersectionNodes = [];
+
+      const bridgeSideMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.65, metalness: 0.2 });
+
+      STOCKHOLM_ROADS.forEach((rd, roadIdx) => {
+        const pts = rd.p.map(([e, n]) => {
+          const [x, z] = toW(e, n);
+          return new THREE.Vector3(x, 0, z);
+        });
+        if (pts.length < 2) return;
+
+        const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+        const len = curve.getLength();
+        const steps = Math.max(2, Math.ceil(len / STEP));
+        const w = WIDTH[rd.t];
+        const s = [];
+
+        for (let i = 0; i <= steps; i++) {
+          const t = i / steps;
+          const p = curve.getPoint(t);
+          const tan = curve.getTangent(t);
+          const ox = -tan.z * (w * 0.45);
+          const oz = tan.x * (w * 0.45);
+
+          const hCenter = getStockholmTerrainHeight(p.x, p.z);
+          const hLeft = getStockholmTerrainHeight(p.x + ox, p.z + oz);
+          const hRight = getStockholmTerrainHeight(p.x - ox, p.z - oz);
+          const hMax = Math.max(hCenter, hLeft, hRight);
+
+          s.push({ x: p.x, z: p.z, h: hMax, water: hCenter < 0.8, y: 0 });
+        }
+
+        for (const q of s) q.y = q.water ? 3.85 : q.h + 0.16;
+        for (let pass = 0; pass < 4; pass++) {
+          const ys = s.map(q => q.y);
+          for (let i = 1; i < s.length - 1; i++) {
+            const a = Math.max(0, i - 3);
+            const b = Math.min(s.length - 1, i + 3);
+            let sum = 0;
+            for (let j = a; j <= b; j++) sum += ys[j];
+            s[i].y = sum / (b - a + 1);
+          }
+        }
+        for (const q of s) if (!q.water) q.y = Math.max(q.y, q.h + 0.14);
+
+        const pos = [];
+        const uvs = [];
+        const idx = [];
+        const vk = rd.t === 'M' ? 2 : 4;
+        let dist = 0;
+        let hasBridge = false;
+        const centerLine3D = [];
+
+        for (let i = 0; i < s.length; i++) {
+          const c = s[i];
+          const pr = s[Math.max(0, i - 1)];
+          const nx = s[Math.min(s.length - 1, i + 1)];
+          if (i > 0) dist += Math.hypot(c.x - pr.x, c.z - pr.z);
+
+          let tx = nx.x - pr.x;
+          let tz = nx.z - pr.z;
+          const l = Math.hypot(tx, tz) || 1;
+          tx /= l;
+          tz /= l;
+
+          const ox = -tz * (w / 2);
+          const oz = tx * (w / 2);
+
+          pos.push(c.x + ox, c.y, c.z + oz, c.x - ox, c.y, c.z - oz);
+          const v = dist / (w * vk);
+          uvs.push(0, v, 1, v);
+
+          if (i < s.length - 1) {
+            const b = i * 2;
+            idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+            const segBridge = (c.y - c.h > 0.9) || (s[i + 1].y - s[i + 1].h > 0.9);
+            roadSegments.push({
+              ax: c.x,
+              az: c.z,
+              bx: s[i + 1].x,
+              bz: s[i + 1].z,
+              ay: c.y,
+              by: s[i + 1].y,
+              hw: w * 0.5 + (segBridge ? 1.15 : 0.72),
+              angle: Math.atan2(s[i + 1].x - c.x, s[i + 1].z - c.z),
+              type: rd.t
+            });
+          }
+
+          centerLine3D.push(new THREE.Vector3(c.x, c.y + 0.08, c.z));
+
+          if (i === 0 || i === s.length - 1) {
+            intersectionNodes.push({ x: c.x, y: c.y + 0.01, z: c.z, r: w * 0.58 });
+          }
+
+          if (c.y - c.h > 1.1) {
+            hasBridge = true;
+            if (i % 5 === 0) {
+              piers.push([c.x, c.y, c.z, c.h, w, Math.atan2(tx, tz)]);
+            }
+          } else if (rd.t !== 'S' && i % 9 === 0) {
+            lampPositions.push([c.x + ox * 1.08, c.y, c.z + oz * 1.08]);
+          }
+        }
+
+        if (idx.length === 0 || centerLine3D.length < 2) return;
+
+        const roadGeo = new THREE.BufferGeometry();
+        roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        roadGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        roadGeo.setIndex(idx);
+        roadGeo.computeVertexNormals();
+
+        const roadMesh = new THREE.Mesh(roadGeo, mats[rd.t]);
+        roadMesh.receiveShadow = true;
+        roadMesh.renderOrder = 3;
+
+        root.add(roadMesh);
+
+        roadGeo.computeBoundingBox();
+        const box = roadGeo.boundingBox;
+        const center = new THREE.Vector3();
+        box.getCenter(center);
+        const radius = Math.max(4, box.min.distanceTo(box.max) * 0.5);
+        const kmLen = dist / STOCKHOLM_SC;
+
+        // Rörlig bil- och busstrafik
+        if (rd.t === 'M' || rd.t === 'A') {
+          const carCount = rd.t === 'M' ? 3 : 2;
+          const carColors = [0xf8fafc, 0x38bdf8, 0xfbbf24, 0xdc2626, 0x94a3b8, 0x10b981];
+          for (let cIdx = 0; cIdx < carCount; cIdx++) {
+            const dir = cIdx % 2 === 0 ? 1 : -1;
+            const isBus = rd.t === 'A' && cIdx === 0 && roadIdx % 2 === 0;
+            const carGroup = new THREE.Group();
+            const bodyCol = isBus ? 0xdc2626 : carColors[(roadIdx * 3 + cIdx) % carColors.length];
+            const carBody = new THREE.Mesh(
+              new THREE.BoxGeometry(isBus ? 0.28 : 0.24, isBus ? 0.22 : 0.14, isBus ? 0.72 : 0.46),
+              new THREE.MeshStandardMaterial({ color: bodyCol, roughness: 0.35, metalness: 0.35 })
+            );
+            carBody.position.y = isBus ? 0.11 : 0.07;
+            carGroup.add(carBody);
+
+            const headLight = new THREE.Mesh(
+              new THREE.BoxGeometry(0.18, 0.05, 0.04),
+              new THREE.MeshBasicMaterial({ color: 0xfef9c3 })
+            );
+            headLight.position.set(0, 0.07, isBus ? 0.36 : 0.23);
+            const tailLight = new THREE.Mesh(
+              new THREE.BoxGeometry(0.18, 0.05, 0.04),
+              new THREE.MeshBasicMaterial({ color: 0xef4444 })
+            );
+            tailLight.position.set(0, 0.07, isBus ? -0.36 : -0.23);
+            carGroup.add(headLight, tailLight);
+
+            root.add(carGroup);
+            trafficVehicles.push({
+              mesh: carGroup,
+              pts: centerLine3D,
+              t: (cIdx / carCount + (roadIdx * 0.17)) % 1,
+              speed: (rd.t === 'M' ? 0.085 : 0.052) / Math.max(0.4, kmLen),
+              dir,
+              laneOffset: dir * (w * 0.24)
+            });
+          }
+        }
+      });
+
+      // 3b. Asfaltskorsningar vid gatumöten
+      if (intersectionNodes.length > 0) {
+        const padMat = new THREE.MeshStandardMaterial({ color: 0x2c3440, roughness: 0.85 });
+        const padGeo = new THREE.CylinderGeometry(1, 1, 0.06, 16);
+        const padInst = new THREE.InstancedMesh(padGeo, padMat, intersectionNodes.length);
+        const dPad = new THREE.Object3D();
+        intersectionNodes.forEach((nd, i) => {
+          dPad.position.set(nd.x, nd.y, nd.z);
+          dPad.scale.set(nd.r, 1, nd.r);
+          dPad.updateMatrix();
+          padInst.setMatrixAt(i, dPad.matrix);
+        });
+        padInst.instanceMatrix.needsUpdate = true;
+        padInst.receiveShadow = true;
+        root.add(padInst);
+      }
+
+      // 4. Cirkulationsplatser & trafiknav (R)
+      const rbAsphaltMat = new THREE.MeshStandardMaterial({ color: 0x252d38, roughness: 0.82 });
+      const rbCurbMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+      const rbGrassMat = new THREE.MeshStandardMaterial({ color: 0x3f8f3d, roughness: 0.85 });
+      const obeliskMat = new THREE.MeshPhysicalMaterial({
+        color: 0xbae6fd,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.45,
+        roughness: 0.1,
+        metalness: 0.2,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.88
+      });
+
+      STOCKHOLM_ROUNDABOUTS.forEach((rb, rbIdx) => {
+        const [rx, rz] = toW(rb.e, rb.nCoord);
+        const rh = getStockholmTerrainHeight(rx, rz);
+        const yBase = rh + 0.17;
+
+        const outerRing = new THREE.Mesh(
+          new THREE.CylinderGeometry(rb.rOuter, rb.rOuter + 0.08, 0.12, 28),
+          rbAsphaltMat
+        );
+        outerRing.position.set(rx, yBase, rz);
+        outerRing.receiveShadow = true;
+        root.add(outerRing);
+
+        const innerIsland = new THREE.Mesh(
+          new THREE.CylinderGeometry(rb.rInner, rb.rInner + 0.05, 0.22, 24),
+          rb.landmark === 'obelisk' ? rbCurbMat : rbGrassMat
+        );
+        innerIsland.position.set(rx, yBase + 0.06, rz);
+        innerIsland.receiveShadow = true;
+        root.add(innerIsland);
+
+        if (rb.landmark === 'obelisk') {
+          const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 3.8, 8), obeliskMat);
+          obelisk.position.set(rx, yBase + 2.0, rz);
+          root.add(obelisk);
+        } else if (rb.landmark === 'fountain') {
+          const basin = new THREE.Mesh(
+            new THREE.CylinderGeometry(rb.rInner * 0.72, rb.rInner * 0.72, 0.26, 20),
+            new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.15 })
+          );
+          basin.position.set(rx, yBase + 0.14, rz);
+          root.add(basin);
+        } else if (rb.landmark === 'svampen') {
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.3, 12), rbCurbMat);
+          stem.position.set(rx, yBase + 0.7, rz);
+          const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.65, 0.18, 16), rbCurbMat);
+          cap.position.set(rx, yBase + 1.35, rz);
+          root.add(stem, cap);
+        }
+
+        const circlePts = [];
+        const midR = (rb.rOuter + rb.rInner) * 0.5;
+        for (let k = 0; k <= 16; k++) {
+          const a = (k / 16) * Math.PI * 2;
+          circlePts.push(new THREE.Vector3(rx + Math.cos(a) * midR, yBase + 0.09, rz + Math.sin(a) * midR));
+        }
+
+        const rbCar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.13, 0.42),
+          new THREE.MeshStandardMaterial({ color: rbIdx % 2 === 0 ? 0xfbbf24 : 0x38bdf8 })
+        );
+        root.add(rbCar);
+        trafficVehicles.push({
+          mesh: rbCar,
+          pts: circlePts,
+          t: (rbIdx * 0.25) % 1,
+          speed: 0.24,
+          dir: 1,
+          laneOffset: 0
+        });
+      });
+
+      // 5. Sammanbindningsbanan (järnvägsbron bredvid Centralbron)
+      const railPathKm = [
+        [-0.08, -0.35], [-0.14, -0.05], [-0.30, 0.24], [-0.38, 0.52],
+        [-0.52, 0.78], [-0.84, 1.04], [-1.18, 1.32], [-1.45, 1.78], [-1.75, 2.45]
+      ];
+      const railPts = railPathKm.map(([e, n]) => {
+        const [x, z] = toW(e, n);
+        return new THREE.Vector3(x, 0, z);
+      });
+      const railCurve = new THREE.CatmullRomCurve3(railPts, false, 'centripetal');
+      const railSamples = [];
+      const railSteps = Math.ceil(railCurve.getLength() / 0.35);
+      for (let i = 0; i <= railSteps; i++) {
+        const p = railCurve.getPoint(i / railSteps);
+        const h = getStockholmTerrainHeight(p.x, p.z);
+        railSamples.push({ x: p.x, z: p.z, h, y: h < 0.8 ? 3.55 : h + 0.16 });
+      }
+      for (let pass = 0; pass < 3; pass++) {
+        const ys = railSamples.map(q => q.y);
+        for (let i = 1; i < railSamples.length - 1; i++) {
+          railSamples[i].y = (ys[i - 1] + ys[i] + ys[i + 1]) / 3;
+        }
+      }
+      const rPos = [], rUvs = [], rIdx = [];
+      const railCenterLine = [];
+      let rDist = 0;
+      const rw = 1.25;
+      for (let i = 0; i < railSamples.length; i++) {
+        const c = railSamples[i];
+        const pr = railSamples[Math.max(0, i - 1)];
+        const nx = railSamples[Math.min(railSamples.length - 1, i + 1)];
+        if (i > 0) rDist += Math.hypot(c.x - pr.x, c.z - pr.z);
+        let tx = nx.x - pr.x, tz = nx.z - pr.z;
+        const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+        const ox = -tz * (rw * 0.5), oz = tx * (rw * 0.5);
+        rPos.push(c.x + ox, c.y, c.z + oz, c.x - ox, c.y, c.z - oz);
+        rUvs.push(0, rDist / 2.2, 1, rDist / 2.2);
+        railCenterLine.push(new THREE.Vector3(c.x, c.y + 0.12, c.z));
+        if (i < railSamples.length - 1) {
+          const b = i * 2;
+          rIdx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+          roadSegments.push({
+            ax: c.x, az: c.z, bx: railSamples[i + 1].x, bz: railSamples[i + 1].z,
+            ay: c.y, by: railSamples[i + 1].y,
+            hw: rw * 0.5 + 0.55, angle: Math.atan2(railSamples[i + 1].x - c.x, railSamples[i + 1].z - c.z),
+            type: 'M'
+          });
+        }
+        if (c.y - c.h > 1.0 && i % 4 === 0) {
+          piers.push([c.x, c.y, c.z, c.h, rw, Math.atan2(tx, tz)]);
+        }
+      }
+      const railGeo = new THREE.BufferGeometry();
+      railGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+      railGeo.setAttribute('uv', new THREE.Float32BufferAttribute(rUvs, 2));
+      railGeo.setIndex(rIdx);
+      railGeo.computeVertexNormals();
+      const railMesh = new THREE.Mesh(
+        railGeo,
+        new THREE.MeshStandardMaterial({ map: createRailwayTexture(), roughness: 0.72, metalness: 0.25 })
+      );
+      railMesh.receiveShadow = true;
+      root.add(railMesh);
+
+      const trainGroup = new THREE.Group();
+      for (let wIdx = -1; wIdx <= 1; wIdx++) {
+        const wagon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.24, 0.95),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35, metalness: 0.3 })
+        );
+        wagon.position.z = wIdx * 1.02;
+        trainGroup.add(wagon);
+      }
+      root.add(trainGroup);
+      trafficVehicles.push({
+        mesh: trainGroup,
+        pts: railCenterLine,
+        t: 0.35,
+        speed: 0.045,
+        dir: 1,
+        laneOffset: 0.26
+      });
+
+      // 6. Bropelare & gatlyktor
+      if (piers.length > 0) {
+        const pierGeo = new THREE.BoxGeometry(1, 1, 1);
+        const pierInst = new THREE.InstancedMesh(pierGeo, bridgeSideMat, piers.length);
+        const dPier = new THREE.Object3D();
+        piers.forEach(([px, py, pz, phGround, pw, rot], i) => {
+          const pierH = Math.max(1.2, py - Math.min(0, phGround) + 0.55);
+          dPier.position.set(px, py - pierH * 0.5 - 0.08, pz);
+          dPier.rotation.set(0, rot, 0);
+          dPier.scale.set(pw * 0.72, pierH, 0.78);
+          dPier.updateMatrix();
+          pierInst.setMatrixAt(i, dPier.matrix);
+        });
+        pierInst.instanceMatrix.needsUpdate = true;
+        pierInst.castShadow = true;
+        pierInst.receiveShadow = true;
+        root.add(pierInst);
+      }
+
+      if (lampPositions.length > 0) {
+        const poleGeo = new THREE.CylinderGeometry(0.03, 0.04, 0.75, 6);
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.7 });
+        const poleInst = new THREE.InstancedMesh(poleGeo, poleMat, lampPositions.length);
+        const bulbGeo = new THREE.SphereGeometry(0.07, 6, 6);
+        const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const bulbInst = new THREE.InstancedMesh(bulbGeo, bulbMat, lampPositions.length);
+        const dLamp = new THREE.Object3D();
+
+        lampPositions.forEach(([lx, ly, lz], i) => {
+          dLamp.position.set(lx, ly + 0.37, lz);
+          dLamp.rotation.set(0, 0, 0);
+          dLamp.scale.set(1, 1, 1);
+          dLamp.updateMatrix();
+          poleInst.setMatrixAt(i, dLamp.matrix);
+
+          dLamp.position.set(lx, ly + 0.78, lz);
+          dLamp.updateMatrix();
+          bulbInst.setMatrixAt(i, dLamp.matrix);
+        });
+        poleInst.instanceMatrix.needsUpdate = true;
+        bulbInst.instanceMatrix.needsUpdate = true;
+        root.add(poleInst, bulbInst);
+      }
+
+      // 7. BYGGNADER SOM FÖLJER GATORNA (7 ARKITEKTURSTILAR UTAN KROCKAR MED VÄGAR)
+      const cityGroup = new THREE.Group();
+      const texClassic = createBuildingFacadeTexture('classic');
+      const texMedieval = createBuildingFacadeTexture('medieval');
+      const texModern = createBuildingFacadeTexture('modern');
+
+      const matClassic = new THREE.MeshStandardMaterial({
+        map: texClassic, roughness: 0.65, metalness: 0.08,
+        emissive: 0xfde68a, emissiveMap: texClassic, emissiveIntensity: 0.1
+      });
+      const matMedieval = new THREE.MeshStandardMaterial({
+        map: texMedieval, roughness: 0.72, metalness: 0.05,
+        emissive: 0xfde68a, emissiveMap: texMedieval, emissiveIntensity: 0.12
+      });
+      const matGlassModern = new THREE.MeshPhysicalMaterial({
+        map: texModern, roughness: 0.15, metalness: 0.35, clearcoat: 0.85,
+        emissive: 0xbae6fd, emissiveMap: texModern, emissiveIntensity: 0.18
+      });
+
+      const roofMat = new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.1 });
+      const turretMat = new THREE.MeshStandardMaterial({ color: 0x4b7764, roughness: 0.45, metalness: 0.35 });
+
+      const wallBuckets = { classic: [], medieval: [], modern: [] };
+      const roofList = [];
+      const turretList = [];
+      const placedFootprints = [];
+      const courtyardTrees = [];
+
+      const palMedieval = [0xf59e0b, 0xd97706, 0xea580c, 0xfef3c7, 0xd97757, 0xfde68a];
+      const palOstermalm = [0xf5efe6, 0xeadbc8, 0xe6ccb2, 0xf3e8d2, 0xe2e8f0];
+      const palNorrmalm = [0xbae6fd, 0x93c5fd, 0xcbd5e1, 0xe2e8f0, 0x7dd3fc];
+      const palSodermalm = [0xe7dec8, 0xd6cfc2, 0xd97757, 0xb91c1c, 0xf1f5f9];
+      const roofPal = [0x8c3b2b, 0x9e4732, 0x334155, 0x475569, 0x4f6d5a];
+
+      function canPlaceBuilding(cx, cz, bw, bd, rot) {
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+        // 0.14 i stället för demon 0.16: hörnen ligger exakt pa vagkollen-gransen
+        // (offset - hz == hw + 0.18) i demon; 0.14 ger 0.02 robust marginal.
+        const hx = bw * 0.5 + 0.10;
+        const hz = bd * 0.5 + 0.10;
+
+        const testPts = [
+          [cx, cz],
+          [cx + hx * cosR - hz * sinR, cz + hx * sinR + hz * cosR],
+          [cx - hx * cosR - hz * sinR, cz - hx * sinR + hz * cosR],
+          [cx + hx * cosR + hz * sinR, cz + hx * sinR - hz * cosR],
+          [cx - hx * cosR + hz * sinR, cz - hx * sinR - hz * cosR]
+        ];
+
+        let minH = Infinity;
+        let maxH = -Infinity;
+        for (let p = 0; p < testPts.length; p++) {
+          const [px, pz] = testPts[p];
+          const th = getStockholmTerrainHeight(px, pz);
+          if (th < 1.38) return null;
+          if (isProtectedParkOrLandmark(px, pz)) return null;
+          if (th < minH) minH = th;
+          if (th > maxH) maxH = th;
+        }
+
+        for (let s = 0; s < roadSegments.length; s++) {
+          const seg = roadSegments[s];
+          // 0.10 i stallet for demon 0.18: tatar bebyggelsen tatare vid korsande gator
+          // Motorvagsleder (M) ar viadukter/strandledder med stor bredd och ga
+          // tatt langs aven sma gator; exkludera dem ur vagkollen sa bebyggelsen
+          // inte slas ut (samma hus ritas bredvid lederna i demon).
+          if (seg.type === 'M') continue;
+          // hw raknar med 0.72 trottoarm (1.15 pa broar). Koll mot asfaltkanten
+          // + 0.10 i stallet for demons hw + 0.18: gatunatet ar sa tatt att
+          // trottoarzonerna annars slar ut nastan hela staden (demon far fylle
+          // gatunara kvarter, vi far en tat innerstad utan hus pa asfalten).
+          const lim = Math.max(0.3, seg.hw - 0.62);
+          const limSq = lim * lim;
+          for (let p = 0; p < testPts.length; p++) {
+            const [px, pz] = testPts[p];
+            if (distToSegmentSq(px, pz, seg.ax, seg.az, seg.bx, seg.bz) < limSq) {
+              return null;
+            }
+          }
+        }
+
+        for (let r = 0; r < STOCKHOLM_ROUNDABOUTS.length; r++) {
+          const rb = STOCKHOLM_ROUNDABOUTS[r];
+          const [rx, rz] = toW(rb.e, rb.nCoord);
+          if (Math.hypot(cx - rx, cz - rz) < rb.rOuter + Math.max(bw, bd) * 0.65) {
+            return null;
+          }
+        }
+
+        const myRad = Math.hypot(bw * 0.5, bd * 0.5) * 0.65;
+        for (let k = 0; k < placedFootprints.length; k++) {
+          const other = placedFootprints[k];
+          if (Math.hypot(cx - other.x, cz - other.z) < myRad + other.r) {
+            return null;
+          }
+        }
+
+        return { minH, maxH, rad: myRad };
+      }
+
+      function addStyledBuilding(cx, cz, bw, bd, bh, rot, style, colorHex, roofHex, hasTurret) {
+        const fit = canPlaceBuilding(cx, cz, bw, bd, rot);
+        if (!fit) return false;
+
+        placedFootprints.push({ x: cx, z: cz, r: fit.rad });
+        const slopePad = (fit.maxH - fit.minH) + 0.25;
+        const wallH = bh + slopePad;
+        const baseY = fit.minH - 0.25;
+
+        wallBuckets[style].push({
+          x: cx, y: baseY + wallH * 0.5, z: cz,
+          w: bw, h: wallH, d: bd, rot,
+          color: new THREE.Color(colorHex)
+        });
+
+        roofList.push({
+          x: cx, y: baseY + wallH + (style === 'modern' ? 0.08 : 0.18), z: cz,
+          w: bw * (style === 'modern' ? 0.96 : 0.92),
+          h: style === 'modern' ? 0.16 : 0.34,
+          d: bd * (style === 'modern' ? 0.96 : 0.92),
+          rot,
+          color: new THREE.Color(roofHex)
+        });
+
+        if (hasTurret) {
+          turretList.push({
+            x: cx + Math.cos(rot) * (bw * 0.42),
+            y: baseY + wallH + 0.45,
+            z: cz - Math.sin(rot) * (bw * 0.42)
+          });
+        }
+        footprints.push({ x: cx, z: cz, w: bw, d: bd, h: wallH, rot, base: baseY });
+        return true;
+      }
+
+      let seedC = 1;
+      for (let s = 0; s < roadSegments.length; s++) {
+        const seg = roadSegments[s];
+        if (seg.type === 'M') continue;
+        const mx = (seg.ax + seg.bx) * 0.5;
+        const mz = (seg.az + seg.bz) * 0.5;
+        const distCenter = Math.hypot(mx, mz);
+        if (distCenter > 42) continue;
+
+        const eKm = mx / STOCKHOLM_SC;
+        const nKm = -mz / STOCKHOLM_SC;
+        const perpX = Math.cos(seg.angle);
+        const perpZ = -Math.sin(seg.angle);
+
+        for (const side of [-1, 1]) {
+          seedC++;
+          let style = 'classic';
+          let colHex = palOstermalm[seedC % palOstermalm.length];
+          let roofHex = roofPal[seedC % roofPal.length];
+          let bw = 1.15;
+          let bd = 0.85;
+          let bh = 1.9 + (seedC % 3) * 0.35;
+          let hasTurret = false;
+
+          if (eKm > -0.45 && eKm < 0.30 && nKm > 0.05 && nKm < 0.84) {
+            style = 'medieval';
+            colHex = palMedieval[seedC % palMedieval.length];
+            roofHex = 0x8c3b2b;
+            bw = 0.52;
+            bd = 0.54;
+            bh = 1.45 + (seedC % 4) * 0.22;
+          } else if (nKm >= 0.95 && eKm <= 0.22 && eKm >= -1.25 && nKm <= 2.15) {
+            style = 'modern';
+            colHex = palNorrmalm[seedC % palNorrmalm.length];
+            roofHex = 0x1e293b;
+            bw = 1.35;
+            bd = 0.95;
+            bh = 2.4 + (seedC % 4) * 0.55;
+          } else if (nKm >= 1.15 && eKm > 0.22) {
+            style = 'classic';
+            colHex = palOstermalm[seedC % palOstermalm.length];
+            roofHex = 0x3b424c;
+            bw = 1.28;
+            bd = 0.92;
+            bh = 2.25 + (seedC % 3) * 0.32;
+            hasTurret = (seedC % 6 === 0);
+          } else if (nKm < 0) {
+            const th = getStockholmTerrainHeight(mx, mz);
+            if (th > 3.2 && seedC % 3 === 0) {
+              style = 'medieval';
+              colHex = 0x991b1b;
+              roofHex = 0x1e293b;
+              bw = 0.72;
+              bd = 0.58;
+              bh = 1.05;
+            } else {
+              style = 'classic';
+              colHex = palSodermalm[seedC % palSodermalm.length];
+              roofHex = roofPal[(seedC + 1) % roofPal.length];
+              bw = 1.18;
+              bd = 0.86;
+              bh = 1.85 + (seedC % 3) * 0.32;
+            }
+          }
+
+          const offset = seg.hw + bd * 0.5 + 0.34;
+          const bx = mx + perpX * side * offset;
+          const bz = mz + perpZ * side * offset;
+          if (addStyledBuilding(bx, bz, bw, bd, bh, seg.angle, style, colHex, roofHex, hasTurret)) {
+            if (seedC % 4 === 0) {
+              const yardX = bx + perpX * side * (bd * 0.85);
+              const yardZ = bz + perpZ * side * (bd * 0.85);
+              if (getStockholmTerrainHeight(yardX, yardZ) > 1.45) {
+                courtyardTrees.push([yardX, getStockholmTerrainHeight(yardX, yardZ), yardZ, 0.38]);
+              }
+            }
+          }
+        }
+      }
+
+      const unitBox = new THREE.BoxGeometry(1, 1, 1);
+      const dObj = new THREE.Object3D();
+
+      const styleMap = { classic: matClassic, medieval: matMedieval, modern: matGlassModern };
+      for (const st of ['classic', 'medieval', 'modern']) {
+        const list = wallBuckets[st];
+        if (list.length === 0) continue;
+        const inst = new THREE.InstancedMesh(unitBox, styleMap[st], list.length);
+        list.forEach((b, i) => {
+          dObj.position.set(b.x, b.y, b.z);
+          dObj.rotation.set(0, b.rot, 0);
+          dObj.scale.set(b.w, b.h, b.d);
+          dObj.updateMatrix();
+          inst.setMatrixAt(i, dObj.matrix);
+          inst.setColorAt(i, b.color);
+        });
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        cityGroup.add(inst);
+      }
+
+      if (roofList.length > 0) {
+        const rInst = new THREE.InstancedMesh(unitBox, roofMat, roofList.length);
+        roofList.forEach((r, i) => {
+          dObj.position.set(r.x, r.y, r.z);
+          dObj.rotation.set(0, r.rot, 0);
+          dObj.scale.set(r.w, r.h, r.d);
+          dObj.updateMatrix();
+          rInst.setMatrixAt(i, dObj.matrix);
+          rInst.setColorAt(i, r.color);
+        });
+        rInst.instanceMatrix.needsUpdate = true;
+        if (rInst.instanceColor) rInst.instanceColor.needsUpdate = true;
+        rInst.castShadow = true;
+        rInst.receiveShadow = true;
+        cityGroup.add(rInst);
+      }
+
+      if (turretList.length > 0) {
+        const tGeo = new THREE.ConeGeometry(0.28, 0.9, 8);
+        const tInst = new THREE.InstancedMesh(tGeo, turretMat, turretList.length);
+        turretList.forEach((t, i) => {
+          dObj.position.set(t.x, t.y, t.z);
+          dObj.rotation.set(0, 0, 0);
+          dObj.scale.set(1, 1, 1);
+          dObj.updateMatrix();
+          tInst.setMatrixAt(i, dObj.matrix);
+        });
+        tInst.instanceMatrix.needsUpdate = true;
+        cityGroup.add(tInst);
+      }
+
+      // 8. GRÖNSKA & PARKTRÄD
+      const treePositions = [...courtyardTrees];
+      for (let tx = -36; tx <= 38; tx += 1.05) {
+        for (let tz = -34; tz <= 34; tz += 1.05) {
+          const jx = tx + Math.sin(tx * 4.1 + tz * 2.3) * 0.35;
+          const jz = tz + Math.cos(tx * 2.7 - tz * 3.9) * 0.35;
+          const th = getStockholmTerrainHeight(jx, jz);
+          if (th < 1.35) continue;
+
+          const eKm = jx / STOCKHOLM_SC;
+          const nKm = -jz / STOCKHOLM_SC;
+
+          const isGreenArea =
+            (eKm >= 1.36 && eKm <= 4.6 && nKm >= 0.18 && nKm <= 1.12) ||
+            (eKm >= 0.68 && eKm <= 1.38 && nKm >= 0.10 && nKm <= 0.85) ||
+            (eKm >= -0.20 && eKm <= 0.02 && nKm >= 1.12 && nKm <= 1.52) ||
+            (eKm >= -0.04 && eKm <= 0.34 && nKm >= 1.88 && nKm <= 2.36) ||
+            (eKm >= -1.60 && eKm <= -0.38 && nKm >= -0.25 && nKm <= -0.09) ||
+            (eKm >= 0.34 && eKm <= 1.85 && nKm >= -0.56 && nKm <= -0.16) ||
+            (eKm >= -2.40 && eKm <= -1.16 && nKm >= -1.75 && nKm <= -1.26) ||
+            (eKm >= 0.42 && eKm <= 1.42 && Math.abs(nKm - 1.29) < 0.045);
+
+          if (!isGreenArea) continue;
+
+          let onRoad = false;
+          for (let s = 0; s < roadSegments.length; s++) {
+            const seg = roadSegments[s];
+            const lim = seg.hw + 0.25;
+            if (distToSegmentSq(jx, jz, seg.ax, seg.az, seg.bx, seg.bz) < lim * lim) {
+              onRoad = true;
+              break;
+            }
+          }
+          if (!onRoad) {
+            const sc = 0.48 + Math.abs(Math.sin(jx * 3.7 + jz * 5.1)) * 0.34;
+            treePositions.push([jx, th, jz, sc]);
+          }
+        }
+      }
+
+      if (treePositions.length > 0) {
+        const crownGeo = new THREE.IcosahedronGeometry(0.65, 1);
+        const crownMat = new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0.02 });
+        const crownInst = new THREE.InstancedMesh(crownGeo, crownMat, treePositions.length);
+        const leafCols = [new THREE.Color(0x2d6a4f), new THREE.Color(0x40916c), new THREE.Color(0x52b788), new THREE.Color(0x386641)];
+        treePositions.forEach(([px, py, pz, sc], i) => {
+          dObj.position.set(px, py + sc * 0.55, pz);
+          dObj.rotation.set(0, (i * 1.3) % 6.28, 0);
+          dObj.scale.set(sc * 1.15, sc * 0.9, sc * 1.15);
+          dObj.updateMatrix();
+          crownInst.setMatrixAt(i, dObj.matrix);
+          crownInst.setColorAt(i, leafCols[i % leafCols.length]);
+        });
+        crownInst.instanceMatrix.needsUpdate = true;
+        if (crownInst.instanceColor) crownInst.instanceColor.needsUpdate = true;
+        crownInst.castShadow = true;
+        crownInst.receiveShadow = true;
+        cityGroup.add(crownInst);
+      }
+
+      // 9. IKONISKA LANDMÄRKEN ÖVER HELA STOCKHOLM
+      const copperMat = new THREE.MeshStandardMaterial({ color: 0x5c8d76, roughness: 0.52, metalness: 0.28 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.25, metalness: 0.85 });
+      const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+      const palaceStone = new THREE.MeshStandardMaterial({ color: 0xd9a773, roughness: 0.68 });
+      const brickRed = new THREE.MeshStandardMaterial({ color: 0x8c3420, roughness: 0.68 });
+      const creamStone = new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.62 });
+
+      // 9a. Kungliga Slottet
+      const [slX, slZ] = toW(-0.02, 0.72);
+      const slH = getStockholmTerrainHeight(slX, slZ);
+      const palaceGroup = new THREE.Group();
+      palaceGroup.position.set(slX, slH, slZ);
+      palaceGroup.rotation.y = 0.08;
+      [
+        [0, -0.68, 1.85, 0.40], [0, 0.68, 1.85, 0.40],
+        [-0.72, 0, 0.40, 1.05], [0.72, 0, 0.40, 1.05]
+      ].forEach(([wx, wz, ww, wd]) => {
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(ww, 1.25, wd), palaceStone);
+        wing.position.set(wx, 0.62, wz);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.05, 0.18, wd + 0.05), copperMat);
+        roof.position.set(wx, 1.32, wz);
+        palaceGroup.add(wing, roof);
+      });
+      cityGroup.add(palaceGroup);
+
+      // 9b. Storkyrkan & Tyska kyrkan (Gamla Stan)
+      const [skX, skZ] = toW(-0.10, 0.58);
+      const skH = getStockholmTerrainHeight(skX, skZ);
+      const storkyrkan = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.2, 0.95), brickRed);
+      storkyrkan.position.set(skX, skH + 0.6, skZ);
+      const skTower = new THREE.Mesh(new THREE.BoxGeometry(0.32, 2.3, 0.32), creamStone);
+      skTower.position.set(skX, skH + 1.15, skZ - 0.42);
+      const skSpire = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.85, 8), copperMat);
+      skSpire.position.set(skX, skH + 2.7, skZ - 0.42);
+      cityGroup.add(storkyrkan, skTower, skSpire);
+
+      const [tkX, tkZ] = toW(-0.04, 0.38);
+      const tkH = getStockholmTerrainHeight(tkX, tkZ);
+      const tyskSpire = new THREE.Mesh(new THREE.ConeGeometry(0.18, 2.8, 8), copperMat);
+      tyskSpire.position.set(tkX, tkH + 1.4, tkZ);
+      cityGroup.add(tyskSpire);
+
+      // 9c. Riddarholmskyrkan (Riddarholmen)
+      const [rhX, rhZ] = toW(-0.62, 0.52);
+      const rhH = getStockholmTerrainHeight(rhX, rhZ);
+      const rhBody = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.1, 1.05), brickRed);
+      rhBody.position.set(rhX, rhH + 0.55, rhZ);
+      const rhSpire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 3.1, 8), darkSteel);
+      rhSpire.position.set(rhX, rhH + 2.5, rhZ - 0.35);
+      cityGroup.add(rhBody, rhSpire);
+
+      // 9d. Riksdagshuset (Helgeandsholmen)
+      const [rkX, rkZ] = toW(-0.24, 0.92);
+      const rkH = getStockholmTerrainHeight(rkX, rkZ);
+      const riksMain = new THREE.Mesh(new THREE.BoxGeometry(1.45, 1.05, 0.78), creamStone);
+      riksMain.position.set(rkX, rkH + 0.52, rkZ);
+      const riksRoof = new THREE.Mesh(new THREE.BoxGeometry(1.50, 0.16, 0.82), copperMat);
+      riksRoof.position.set(rkX, rkH + 1.12, rkZ);
+      cityGroup.add(riksMain, riksRoof);
+
+      // 9e. Stockholms Stadshus (Kungsholmen)
+      const [shX, shZ] = toW(-1.26, 0.95);
+      const shH = getStockholmTerrainHeight(shX, shZ);
+      const shGroup = new THREE.Group();
+      shGroup.position.set(shX, shH, shZ);
+      shGroup.rotation.y = 0.12;
+      [
+        [0, -0.52, 1.95, 0.34], [0, 0.52, 1.95, 0.34],
+        [-0.80, 0, 0.34, 0.78], [0.80, 0, 0.34, 0.78]
+      ].forEach(([wx, wz, ww, wd]) => {
+        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(ww, 1.18, wd), brickRed);
+        wMesh.position.set(wx, 0.59, wz);
+        const rMesh = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.05, 0.16, wd + 0.05), copperMat);
+        rMesh.position.set(wx, 1.24, wz);
+        shGroup.add(wMesh, rMesh);
+      });
+      const shTower = new THREE.Mesh(new THREE.BoxGeometry(0.48, 4.7, 0.48), brickRed);
+      shTower.position.set(0.82, 2.35, 0.48);
+      const shSpire = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.1, 8), goldMat);
+      shSpire.position.set(0.82, 5.2, 0.48);
+      const shCrowns = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.14, 12), goldMat);
+      shCrowns.position.set(0.82, 5.82, 0.48);
+      shGroup.add(shTower, shSpire, shCrowns);
+      cityGroup.add(shGroup);
+
+      // 9f. Nationalmuseum, Kungliga Operan & Dramaten
+      const [nmX, nmZ] = toW(0.36, 0.92);
+      const nmH = getStockholmTerrainHeight(nmX, nmZ);
+      const nmMesh = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.05, 0.85), palaceStone);
+      nmMesh.position.set(nmX, nmH + 0.52, nmZ);
+      nmMesh.rotation.y = 0.22;
+      cityGroup.add(nmMesh);
+
+      const [opX, opZ] = toW(-0.10, 1.14);
+      const opH = getStockholmTerrainHeight(opX, opZ);
+      const opera = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.15, 0.85), creamStone);
+      opera.position.set(opX, opH + 0.57, opZ);
+      cityGroup.add(opera);
+
+      const [drX, drZ] = toW(0.44, 1.36);
+      const drH = getStockholmTerrainHeight(drX, drZ);
+      const dramaten = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.2, 0.85), creamStone);
+      dramaten.position.set(drX, drH + 0.6, drZ);
+      const drRoof = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.22, 0.88), copperMat);
+      drRoof.position.set(drX, drH + 1.28, drZ);
+      cityGroup.add(dramaten, drRoof);
+
+      // 9g. Stockholms Centralstation, Kulturhuset & Hötorgsskraporna
+      const [csX, csZ] = toW(-1.12, 1.32);
+      const csH = getStockholmTerrainHeight(csX, csZ);
+      const csMesh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 2.8), palaceStone);
+      csMesh.position.set(csX, csH + 0.55, csZ);
+      csMesh.rotation.y = 0.42;
+      const csRoof = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.2, 2.86), copperMat);
+      csRoof.position.set(csX, csH + 1.18, csZ);
+      csRoof.rotation.y = 0.42;
+      cityGroup.add(csMesh, csRoof);
+
+      const [khX, khZ] = toW(-0.56, 1.28);
+      const khH = getStockholmTerrainHeight(khX, khZ);
+      const kulturhuset = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.65, 0.55), matGlassModern);
+      kulturhuset.position.set(khX, khH + 0.82, khZ);
+      kulturhuset.rotation.y = 0.16;
+      cityGroup.add(kulturhuset);
+
+      for (let hi = 0; hi < 5; hi++) {
+        const [hx, hz] = toW(-0.66 - hi * 0.06, 1.48 + hi * 0.10);
+        const hh = getStockholmTerrainHeight(hx, hz);
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(0.56, 4.6, 1.35), matGlassModern);
+        tower.position.set(hx, hh + 2.3, hz);
+        tower.rotation.y = 0.22;
+        cityGroup.add(tower);
+      }
+
+      // 9h. Sergels Torgs svartvita triangelplatta ("Plattan")
+      const plattanC = document.createElement('canvas');
+      plattanC.width = 128;
+      plattanC.height = 128;
+      const pCtx = plattanC.getContext('2d');
+      pCtx.fillStyle = '#f8fafc';
+      pCtx.fillRect(0, 0, 128, 128);
+      pCtx.fillStyle = '#0f172a';
+      for (let py = 0; py < 128; py += 32) {
+        for (let px = 0; px < 128; px += 32) {
+          pCtx.beginPath();
+          pCtx.moveTo(px, py);
+          pCtx.lineTo(px + 32, py);
+          pCtx.lineTo(px + 16, py + 32);
+          pCtx.closePath();
+          pCtx.fill();
+        }
+      }
+      const plattanTex = new THREE.CanvasTexture(plattanC);
+      plattanTex.wrapS = plattanTex.wrapT = THREE.RepeatWrapping;
+      plattanTex.repeat.set(3, 2);
+      const [plX, plZ] = toW(-0.56, 1.32);
+      const plH = getStockholmTerrainHeight(plX, plZ);
+      const plattanMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.65, 1.15),
+        new THREE.MeshStandardMaterial({ map: plattanTex, roughness: 0.7 })
+      );
+      plattanMesh.rotation.x = -Math.PI * 0.5;
+      plattanMesh.position.set(plX, plH + 0.16, plZ);
+      cityGroup.add(plattanMesh);
+
+      // 9i. Katarinahissen & Gondolen, Katarina kyrka & Skatteskrapan (Södermalm)
+      const [ktX, ktZ] = toW(0.14, -0.14);
+      const ktH = getStockholmTerrainHeight(ktX, ktZ);
+      const katarinaLift = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.2, 0.24), darkSteel);
+      katarinaLift.position.set(ktX, ktH + 1.6, ktZ);
+      const gondolen = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 1.45), matGlassModern);
+      gondolen.position.set(ktX, ktH + 3.1, ktZ + 0.65);
+      cityGroup.add(katarinaLift, gondolen);
+
+      const [kkX, kkZ] = toW(0.55, -0.45);
+      const kkH = getStockholmTerrainHeight(kkX, kkZ);
+      const katDome = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 12), copperMat);
+      katDome.position.set(kkX, kkH + 1.3, kkZ);
+      const katSpire = new THREE.Mesh(new THREE.ConeGeometry(0.22, 1.6, 8), goldMat);
+      katSpire.position.set(kkX, kkH + 2.4, kkZ);
+      cityGroup.add(katDome, katSpire);
+
+      const [sktX, sktZ] = toW(0.32, -1.25);
+      const sktH = getStockholmTerrainHeight(sktX, sktZ);
+      const skatteskrapan = new THREE.Mesh(new THREE.BoxGeometry(1.1, 4.9, 1.1), matGlassModern);
+      skatteskrapan.position.set(sktX, sktH + 2.45, sktZ);
+      cityGroup.add(skatteskrapan);
+
+      // 9j. Guldbron vid Slussen & Västerbrons bågar
+      const [gbX, gbZ] = toW(0.06, 0.04);
+      const guldBron = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.28, 1.55),
+        new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.28, metalness: 0.82 })
+      );
+      guldBron.position.set(gbX, 3.92, gbZ);
+      guldBron.rotation.y = -0.18;
+      cityGroup.add(guldBron);
+
+      const [vbX, vbZ] = toW(-3.68, 0.42);
+      const vasterArch = new THREE.Mesh(
+        new THREE.TorusGeometry(4.2, 0.14, 8, 28, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.4, metalness: 0.72 })
+      );
+      vasterArch.position.set(vbX, 3.6, vbZ);
+      vasterArch.rotation.y = 1.15;
+      cityGroup.add(vasterArch);
+
+      // 9k. Stockholms Stadsbibliotek & Norra Tornen (Vasastan)
+      const [sbX, sbZ] = toW(-0.98, 2.76);
+      const sbH = getStockholmTerrainHeight(sbX, sbZ);
+      const sbBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.85, 1.45), palaceStone);
+      sbBase.position.set(sbX, sbH + 0.42, sbZ);
+      const sbRotunda = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.56, 1.65, 24),
+        new THREE.MeshStandardMaterial({ color: 0xd97742, roughness: 0.65 })
+      );
+      sbRotunda.position.set(sbX, sbH + 0.82, sbZ);
+      cityGroup.add(sbBase, sbRotunda);
+
+      [[-1.68, 3.22, 4.9], [-1.52, 3.28, 4.4]].forEach(([nte, ntn, nth], tIdx) => {
+        const [ntX, ntZ] = toW(nte, ntn);
+        const ntH = getStockholmTerrainHeight(ntX, ntZ);
+        for (let lv = 0; lv < 7; lv++) {
+          const box = new THREE.Mesh(
+            new THREE.BoxGeometry(0.76 + (lv % 2) * 0.12, nth / 7, 0.76 + ((lv + tIdx) % 2) * 0.12),
+            matGlassModern
+          );
+          box.position.set(ntX + (lv % 2 === 0 ? 0.05 : -0.05), ntH + (lv + 0.5) * (nth / 7), ntZ);
+          cityGroup.add(box);
+        }
+      });
+
+      // 9l. Vasamuseet, Gröna Lund & Kaknästornet (Djurgården/Gärdet)
+      const [vmX, vmZ] = toW(1.56, 0.94);
+      const vmH = getStockholmTerrainHeight(vmX, vmZ);
+      const vasaHall = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.95, 0.85), copperMat);
+      vasaHall.position.set(vmX, vmH + 0.47, vmZ);
+      cityGroup.add(vasaHall);
+      [-0.32, 0, 0.32].forEach((mo, mi) => {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.04, 1.75 - mi * 0.15, 6), darkSteel);
+        mast.position.set(vmX + mo, vmH + 1.45, vmZ);
+        cityGroup.add(mast);
+      });
+
+      const [glX, glZ] = toW(1.62, 0.66);
+      const glH = getStockholmTerrainHeight(glX, glZ);
+      const dropTower = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.14, 3.4, 10), goldMat);
+      dropTower.position.set(glX, glH + 1.7, glZ);
+      const ferrisWheel = new THREE.Mesh(
+        new THREE.TorusGeometry(0.68, 0.06, 8, 20),
+        new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xf43f5e, emissiveIntensity: 0.35 })
+      );
+      ferrisWheel.position.set(glX + 0.55, glH + 0.85, glZ + 0.25);
+      cityGroup.add(dropTower, ferrisWheel);
+
+      const [knX, knZ] = toW(2.92, 1.75);
+      const knH = getStockholmTerrainHeight(knX, knZ);
+      const kaknasShaft = new THREE.Mesh(new THREE.BoxGeometry(0.46, 5.4, 0.46), creamStone);
+      kaknasShaft.position.set(knX, knH + 2.7, knZ);
+      const kaknasDeck = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.68, 0.78), matGlassModern);
+      kaknasDeck.position.set(knX, knH + 4.85, knZ);
+      const kaknasSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.08, 1.8, 8), goldMat);
+      kaknasSpire.position.set(knX, knH + 6.3, knZ);
+      cityGroup.add(kaknasShaft, kaknasDeck, kaknasSpire);
+
+      // 9m. Kastellet & Avicii Arena (Globen)
+      const [kaX, kaZ] = toW(1.25, 0.22);
+      const kaH = getStockholmTerrainHeight(kaX, kaZ);
+      const kastell = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 1.25, 12), brickRed);
+      kastell.position.set(kaX, kaH + 0.62, kaZ);
+      cityGroup.add(kastell);
+
+      const [avX, avZ] = toW(0.95, -2.75);
+      const avH = getStockholmTerrainHeight(avX, avZ);
+      const globen = new THREE.Mesh(
+        new THREE.SphereGeometry(1.65, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62),
+        creamStone
+      );
+      globen.position.set(avX, avH + 0.25, avZ);
+      cityGroup.add(globen);
+
+      // 10. MARINA, RÖRLIGA SKÄRGÅRDSBÅTAR & STADSGÅRDSFÄRJAN
+      const boatMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+      const boatSpots = [];
+      for (let be = 0.42; be <= 1.38; be += 0.055) boatSpots.push([be, 1.23, 0.05]);
+      for (let bn = 0.88; bn <= 1.16; bn += 0.06) boatSpots.push([0.56, bn, 1.4]);
+      for (let be = 0.72; be <= 1.15; be += 0.055) boatSpots.push([be, 0.84, -0.4]);
+      for (let bn = 0.38; bn <= 0.66; bn += 0.065) boatSpots.push([-0.82, bn, 0.1]);
+      [[-1.6, 0.42], [-0.95, 0.18], [0.55, 0.48], [0.52, 0.18], [1.45, 0.05], [0.85, -0.05]].forEach(([be, bn]) => {
+        boatSpots.push([be, bn, 0.8]);
+      });
+
+      const boatGeo = new THREE.BoxGeometry(0.11, 0.09, 0.34);
+      const boatInst = new THREE.InstancedMesh(boatGeo, boatMat, boatSpots.length);
+      boatSpots.forEach(([be, bn, rot], i) => {
+        const [bx, bz] = toW(be, bn);
+        dObj.position.set(bx, 0.84, bz);
+        dObj.rotation.set(0, rot, 0);
+        dObj.scale.set(1, 1, 1);
+        dObj.updateMatrix();
+        boatInst.setMatrixAt(i, dObj.matrix);
+      });
+      boatInst.instanceMatrix.needsUpdate = true;
+      cityGroup.add(boatInst);
+
+      const [fyX, fyZ] = toW(1.42, -0.38);
+      const ferry = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.34, 0.34), boatMat);
+      ferry.position.set(fyX, 0.94, fyZ);
+      ferry.rotation.y = 0.26;
+      cityGroup.add(ferry);
+
+      const waterRoutes = [
+        [[0.22, 0.84], [0.58, 0.72], [1.18, 0.74], [1.46, 0.72]],
+        [[-1.18, 0.78], [-0.85, 0.45], [-0.45, 0.06], [0.45, -0.14]]
+      ];
+      waterRoutes.forEach((routeKm, rIdx) => {
+        const wPts = routeKm.map(([e, n]) => {
+          const [wx, wz] = toW(e, n);
+          return new THREE.Vector3(wx, 0.88, wz);
+        });
+        const ferryMesh = new THREE.Group();
+        const hull = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.16, 0.85),
+          new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 })
+        );
+        const funnel = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8),
+          new THREE.MeshStandardMaterial({ color: rIdx === 0 ? 0x0284c7 : 0xdc2626 })
+        );
+        funnel.position.set(0, 0.14, -0.1);
+        ferryMesh.add(hull, funnel);
+        root.add(ferryMesh);
+        trafficVehicles.push({
+          mesh: ferryMesh,
+          pts: wPts,
+          t: rIdx * 0.45,
+          speed: 0.032,
+          dir: 1,
+          laneOffset: 0
+        });
+      });
+
+      root.add(cityGroup);
+
+      const LANDMARK_COLLIDERS = [
+        [-0.02, 0.72, 1.9, 1.9, 1.5, 0.08],
+        [-0.10, 0.58, 0.6, 1.2, 2.9, 0],
+        [-0.04, 0.38, 0.5, 0.5, 2.8, 0],
+        [-0.62, 0.52, 0.6, 1.1, 3.1, 0],
+        [-0.24, 0.92, 1.5, 0.85, 1.2, 0],
+        [-1.26, 0.95, 2.0, 2.0, 6.0, 0.12],
+        [0.36, 0.92, 1.3, 0.9, 1.1, 0.22],
+        [-0.10, 1.14, 1.2, 0.9, 1.2, 0],
+        [0.44, 1.36, 1.1, 0.9, 1.3, 0],
+        [-1.12, 1.32, 1.2, 2.9, 1.2, 0.42],
+        [-0.56, 1.28, 1.9, 0.6, 1.7, 0.16],
+        [-0.66, 1.48, 0.6, 1.4, 4.6, 0.22],
+        [-0.72, 1.58, 0.6, 1.4, 4.6, 0.22],
+        [-0.78, 1.68, 0.6, 1.4, 4.6, 0.22],
+        [-0.84, 1.78, 0.6, 1.4, 4.6, 0.22],
+        [-0.90, 1.88, 0.6, 1.4, 4.6, 0.22],
+        [0.14, -0.14, 0.3, 1.6, 3.3, 0],
+        [0.55, -0.45, 1.3, 1.3, 2.7, 0],
+        [0.32, -1.25, 1.2, 1.2, 4.9, 0],
+        [-0.98, 2.76, 1.5, 1.5, 1.7, 0],
+        [-1.68, 3.22, 0.9, 0.9, 4.9, 0],
+        [-1.52, 3.28, 0.9, 0.9, 4.4, 0],
+        [1.56, 0.94, 1.4, 0.9, 2.4, 0],
+        [1.62, 0.66, 1.6, 1.0, 3.4, 0],
+        [2.92, 1.75, 0.85, 0.85, 6.9, 0],
+        [1.25, 0.22, 0.75, 0.75, 1.3, 0],
+        [0.95, -2.75, 3.3, 3.3, 2.8, 0]
+      ];
+      LANDMARK_COLLIDERS.forEach(([le, ln, lw, ld, lh, lrot]) => {
+        const [lx, lz] = toW(le, ln);
+        landmarkColliders.push({ x: lx, z: lz, w: lw, d: ld, h: lh, rot: lrot, base: getStockholmTerrainHeight(lx, lz) });
+      });
+
+      return { trafficVehicles, footprints, landmarkColliders, buildingMats: [matClassic, matMedieval, matGlassModern], waterMat };
+    }
+    })();
 
     /**
      * =========================================================================
@@ -10182,6 +11868,7 @@ const ArchHelpers = {
         this.buildCities();
         this.buildLandmarks();
         this.buildForests();
+        this.buildStockholmCity();
       }
 
       // Placerar de 20 portereda höghusen mitt i sina städer (MODUL 3.6).
@@ -11547,6 +13234,56 @@ const ArchHelpers = {
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
     }
 
+    // Ersätter det prosedurala Stockholm-rutnätet med MODUL 3.7-modellen,
+    // placerad på stadens anchor en bit från Arlanda (ESSA).
+    CitiesAndLandmarks.prototype.buildStockholmCity = function () {
+      const city = EUROPE_DATA.cities.find(c => c.name === 'Stockholm');
+      if (!city) return;
+      const s = STOCKHOLM_MODEL_SCALE;
+      const groundH = Math.max(1.5, this.geography.getHeight(city.x, city.z));
+      const group = new THREE.Group();
+      group.position.set(city.x, groundH - 0.8 * s, city.z); // vattenytan flush med spelmarken
+      group.scale.setScalar(s);
+      const data = createStockholmCityModel(group);
+      this.scene.add(group);
+      this.stockholmTraffic = data.trafficVehicles;
+      this.stockholmMats = data.buildingMats;
+      this.stockholmMats.forEach(m => { m.userData.dayEmissive = 0.08; m.userData.nightEmissive = 0.92; });
+      const pushCol = (fx, fz, fw, fd, fh, frot, fbase) => {
+        const wx = city.x + fx * s, wz = city.z + fz * s;
+        if (this.geography.inRunwayProtection(wx, wz, 30)) return;
+        BUILDINGS.push({
+          x: wx * K, z: wz * K, hw: fw * s * K / 2, hd: fd * s * K / 2, h: fh * s * K,
+          base: (groundH - 0.8 * s + fbase * s) * K, rot: frot, cls: 0, idx: -1, alive: true,
+          rad: Math.hypot(fw, fd) * s * K / 2, col: 0xcbd5e1, roof: null, static: true
+        });
+      };
+      for (const f of data.footprints) pushCol(f.x, f.z, f.w, f.d, f.h, f.rot, f.base);
+      for (const f of data.landmarkColliders) pushCol(f.x, f.z, f.w, f.d, f.h, f.rot, f.base);
+    };
+
+    // Animerar Stockholms rörliga trafik (bilar, bussar, tåg, färjor) i lokal modellrymd.
+    CitiesAndLandmarks.prototype.updateStockholm = function (dt) {
+      const tv = this.stockholmTraffic;
+      if (!tv || !tv.length) return;
+      for (const v of tv) {
+        v.t = (v.t + dt * v.speed * v.dir + 1) % 1;
+        const maxIdx = v.pts.length - 1;
+        const exact = v.t * maxIdx;
+        const i0 = Math.floor(exact);
+        const i1 = Math.min(maxIdx, i0 + 1);
+        const frac = exact - i0;
+        const a = v.pts[i0], b = v.pts[i1];
+        const px = a.x + (b.x - a.x) * frac, py = a.y + (b.y - a.y) * frac, pz = a.z + (b.z - a.z) * frac;
+        const lp = v.pts[v.dir > 0 ? i1 : Math.max(0, i0 - 1)];
+        const dx = lp.x - px, dz = lp.z - pz;
+        const len = Math.hypot(dx, dz) || 1;
+        const ox = (-dz / len) * v.laneOffset, oz = (dx / len) * v.laneOffset;
+        v.mesh.position.set(px + ox, py, pz + oz);
+        if (len > 0.001) v.mesh.rotation.y = Math.atan2(dx, dz);
+      }
+    };
+
     CitiesAndLandmarks.prototype.buildCities = function () {
       const geo = this.geography, root = this.scene;
       const CLS = [
@@ -11597,6 +13334,7 @@ const ArchHelpers = {
       };
 
       for (const city of EUROPE_DATA.cities) {
+        if (city.name === 'Stockholm') continue; // ersatt av MODUL 3.7-modellen
         const crot = Math.random() * Math.PI, c = Math.cos(crot), s = Math.sin(crot);
         const toW = (lx, lz) => [city.x + lx * c + lz * s, city.z - lx * s + lz * c];
         const n = Math.ceil(city.radius / BLOCK) + 1;
@@ -11672,6 +13410,7 @@ const ArchHelpers = {
         m.emissiveIntensity = night ? m.userData.nightEmissive : m.userData.dayEmissive;
       });
       (this.highriseBeacons || []).forEach(b => { b.material.color.setHex(night ? 0xff2a2a : 0x991b1b); });
+      (this.stockholmMats || []).forEach(m => { m.emissiveIntensity = night ? 0.92 : 0.08; });
     };
 
     const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -15938,6 +17677,7 @@ const ArchHelpers = {
         requestAnimationFrame(loop);
         const dt = Math.min(.05, (now - last) / 1000); last = now;
         step(dt); updateHUD(dt);
+        if (window.cityRefs && window.cityRefs.updateStockholm) window.cityRefs.updateStockholm(dt);
         R.render(scene, cam);
       })(last);
     })();
