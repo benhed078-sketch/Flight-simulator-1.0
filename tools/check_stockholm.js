@@ -31,7 +31,7 @@ class V3 {
   set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
   copy(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; }
 }
-class ColorStub { constructor(){ this.r=0; this.g=0; this.b=0; } set(){ return this; } setHex(){ return this; } setStyle(){ return this; } copy(){ return this; } }
+class ColorStub { constructor(){ this.r=0; this.g=0; this.b=0; } set(){ return this; } setHex(){ return this; } setStyle(){ return this; } setRGB(r,g,b){ this.r=r; this.g=g; this.b=b; return this; } copy(){ return this; } }
 class PosAttr {
   constructor(n) { this.count = n; this.x = new Float32Array(n); this.z = new Float32Array(n); }
   getX(i) { return this.x[i]; } getZ(i) { return this.z[i]; } setY(i, v) { this._y = this._y || new Float32Array(n0); this._y[i] = v; }
@@ -119,16 +119,76 @@ global.THREE = THREE;
 // --- Ladda MODUL 3.7 ur spelfilen ---
 const path = require('path');
 const game = fs.readFileSync(path.join(__dirname, '..', 'himmelsflyg_fixad (1).html'), 'utf8');
+
+// MathUtils (riktiga, for rotate/biome-gras och platssokning)
+const muStart = game.indexOf('    const MathUtils = {');
+const muEnd = game.indexOf('    const EUROPE_DATA = {');
+assert(muStart > 0 && muEnd > muStart, 'MathUtils hittad i spelfilen');
+const MathUtils = new Function(game.slice(muStart, muEnd).trim() + '\nreturn MathUtils;')();
+
+// HELA EUROPE_DATA (river + flygplatser + stader + landmarken)
+const edStart = game.indexOf('    const EUROPE_DATA = {');
+const edEndMark = game.indexOf('MODUL 2: EUROPE_GEOGRAPHY');
+assert(edStart > 0 && edEndMark > edStart, 'EUROPE_DATA hittad i spelfilen');
+const edEnd = game.indexOf('\n    };', edStart) + 6; // objektets eget avslut ( första 4-indenterade '};')
+const EUROPE_DATA = new Function(game.slice(edStart, edEnd) + '\nreturn EUROPE_DATA;')();
+
+// EuropeGeography-klassen (for probe.getRawHeight i platssokningen)
+const clsStart = game.indexOf('    class EuropeGeography {');
+const clsEndMark = game.indexOf('    function s_sin');
+assert(clsStart > 0 && clsEndMark > clsStart, 'EuropeGeography hittad i spelfilen');
+const EuropeGeography = new Function('MathUtils', 'EUROPE_DATA', 'THREE',
+  'const s_sin = (a) => Math.sin(a); const h_isSnow = (h, d) => h > 48 && (h + d * 45) > 48;\n' +
+  game.slice(clsStart, game.lastIndexOf('}', clsEndMark) + 1) + '\nreturn EuropeGeography;')(MathUtils, EUROPE_DATA, THREE);
+
+// MODUL 3.8: skala, krockflytt och strom
+const m8a = game.indexOf('    // MODUL 3.8: STOCKHOLM 10x');
+const m8b = game.indexOf('    // MODUL 3.8 SLUT');
+assert(m8a > 0 && m8b > m8a, 'MODUL 3.8 hittad i spelfilen');
+const M38 = new Function('MathUtils', 'EUROPE_DATA', 'EuropeGeography', 'THREE',
+  game.slice(m8a, m8b) + '\nreturn { resolveStockholmPlacement, STOCKHOLM_MODEL_SCALE };')(MathUtils, EUROPE_DATA, EuropeGeography, THREE);
+
 const a = game.indexOf('    // MODUL 3.7: STOCKHOLM INNERSTAD');
 const b = game.indexOf('MODUL 4: AIRPORT_BUILDER');
 assert(a > 0 && b > a, 'MODUL 3.7 hittad i spelfilen');
 let modul = game.slice(a, b);
 modul = modul.slice(0, modul.lastIndexOf('})();') + 5);
-const M = new Function('THREE', 'document', modul + '\nreturn { createStockholmCityModel, STOCKHOLM_MODEL_SCALE };')(THREE, global.document);
+const TextureFactoryStub = { createTerrainGrainTexture: () => new THREE.CanvasTexture({}) };
+const M = new Function('THREE', 'document', 'MathUtils', 'TextureFactory', 'STOCKHOLM_MODEL_SCALE',
+  modul + '\nreturn { createStockholmCityModel, STOCKHOLM_MODEL_SCALE };')(THREE, global.document, MathUtils, TextureFactoryStub, M38.STOCKHOLM_MODEL_SCALE);
 
 // --- Bygg hela staden ---
 let fails = 0;
 function assert(c, m) { if (!c) { fails++; console.log('FEL ' + m); } else console.log('OK  ' + m); }
+
+// 10x-skala + placering med krockforsok (forsta forsoket krockar med Arlanda)
+assert(M38.STOCKHOLM_MODEL_SCALE === 6.2, 'STOCKHOLM_MODEL_SCALE ar 10x (6.2)');
+const origCity = EUROPE_DATA.cities.find(c => c.name === 'Stockholm');
+const origPos = { x: origCity.x, z: origCity.z };
+const placement = M38.resolveStockholmPlacement(EUROPE_DATA, new EuropeGeography(), M38.STOCKHOLM_MODEL_SCALE);
+assert(!!placement, 'resolveStockholmPlacement returnerade plats');
+assert(placement.moved === true, 'Staden flyttades vid krock pa forsta forsoket (' + origPos.x + ',' + origPos.z + ' -> ' + placement.x + ',' + placement.z + ')');
+assert(M38.resolveStockholmPlacement(EUROPE_DATA, new EuropeGeography(), M38.STOCKHOLM_MODEL_SCALE).moved === false,
+  'Andra forsoket ar kollisionsfritt (ingen ytterligare flytt)');
+assert(placement.radius >= 70 * M38.STOCKHOLM_MODEL_SCALE, 'Stadsradien (' + placement.radius + ') täcker 10x-plattan (' + (70 * M38.STOCKHOLM_MODEL_SCALE).toFixed(0) + ')');
+assert(placement.flatElevation >= 0.85 && placement.flatElevation <= 2.5, 'flatElevation ' + placement.flatElevation + ' i vatten-nara niva (0.85-2.5)');
+assert(Math.abs(placement.x) <= 5400 && Math.abs(placement.z) <= 3700, 'Platsen ligger inom kartan');
+
+// Stromen (an) fortsatter ut genom kartan
+const stream = EUROPE_DATA.rivers.find(r => r.name === 'Stockholms ström');
+assert(!!stream, 'Stockholms ström finns i EUROPE_DATA.rivers');
+assert(stream && stream.deep === true && stream.width === 30, 'Strömmen är djup (syns som vatten) och 30 enheter bred');
+assert(stream && stream.points.length >= 11, 'Strömmen har ' + (stream ? stream.points.length : 0) + ' vägpunkter');
+assert(stream && stream.points.every(p => Math.hypot(p[0] - placement.x, p[1] - placement.z) > 0), 'Strömpunkter giltiga');
+assert(stream && Math.abs(stream.points[0][0] - placement.x) > 2500 && Math.abs(stream.points[stream.points.length - 1][0] - placement.x) > 2500,
+  'Strömmen löper minst 2500 enheter ut åt båda håll');
+
+// Graset i staden = spelets allmänna gräs (biomfärger + neutral kornighet)
+assert(!game.includes('0x5da04a'), 'Gammalt parkgräs (0x5da04a) borttaget');
+assert(modul.includes('TextureFactory.createTerrainGrainTexture()'), 'Staden använder samma kornighetstextur som spelterrängen');
+assert(modul.includes('colTaiga') && modul.includes('colForest'), 'Gräsfärgerna kommer från spelbiomet (taiga/skog)');
+assert(game.includes('carveStockholmStream(h, x, z)'), 'Strömskärningen körs i getHeight');
+assert(game.includes('resolveStockholmPlacement(EUROPE_DATA, new EuropeGeography(), STOCKHOLM_MODEL_SCALE);'), 'Placeringen körs före geografin i init');
 
 const root = new THREE.Group();
 const data = M.createStockholmCityModel(root);
@@ -153,16 +213,13 @@ let lmBad = 0;
 for (const f of data.landmarkColliders) if (!(f.base > 0.5 && f.base < 5 && f.h > 0.5)) lmBad++;
 assert(lmBad === 0, 'Alla landmarkeskolliderare star pa giltig markniva');
 
-// --- Placering enligt buildStockholmCity ---
-const ca = game.indexOf('cities: [');
-const cb = game.indexOf('],', ca);
-eval(game.slice(ca, cb + 2).replace('cities:', 'global.__cities =').replace(/const /g, 'var ').replace(/,\s*$/, ''));
-const cities = global.__cities;
-const city = cities.find(c => c.name === 'Stockholm');
-assert(!!city, 'Stockholm finns i EUROPE_DATA (' + city.x + ', ' + city.z + ', r=' + city.radius + ')');
+// --- Placering enligt buildStockholmCity (efter krockflytten) ---
+const city = EUROPE_DATA.cities.find(c => c.name === 'Stockholm');
+assert(!!city && city.x === placement.x && city.z === placement.z,
+  'Stockholm ligger på den valda platsen (' + city.x + ', ' + city.z + ', r=' + city.radius + ')');
 
 const K = 14, s = M.STOCKHOLM_MODEL_SCALE;
-const groundH = 4.0, anchorY = groundH - 0.8 * s;
+const anchorY = city.flatElevation - 0.8 * s + 0.25;
 const BUILDINGS = [];
 const pushCol = (fx, fz, fw, fd, fh, frot, fbase) => {
   const wx = city.x + fx * s, wz = city.z + fz * s;
@@ -174,12 +231,12 @@ for (const f of data.landmarkColliders) pushCol(f.x, f.z, f.w, f.d, f.h, f.rot, 
 assert(BUILDINGS.length === data.footprints.length + data.landmarkColliders.length,
   BUILDINGS.length + ' kolliderare registrerade for Stockholm');
 
-// Patchen ska rensa Arlandas platta (ESSA pa (-140,-1460), flatkarna ~143)
+// Patchen ska ligga langt fran Arlanda (ESSA) efter krockflytten
 const essa = { x: -140, z: -1460 };
 let minD = 1e9;
 for (const b of BUILDINGS) minD = Math.min(minD, Math.hypot(b.x / K - essa.x, b.z / K - essa.z));
-console.log('INFO Minsta avstand byggnad-Arlanda center: ' + minD.toFixed(1) + ' kartenheter (plattkarna 143)');
-assert(minD > 60, 'Ingen stockholmbyggnad innerst i Arlandas omrade (> 60)');
+console.log('INFO Minsta avstand byggnad-Arlanda center: ' + minD.toFixed(1) + ' kartenheter');
+assert(minD > 200, 'Ingen stockholmbyggnad nara Arlandas omrade efter flytten (> 200)');
 
 // Patchstorlek vs stadsradie
 const patchHalf = 70 * s;
