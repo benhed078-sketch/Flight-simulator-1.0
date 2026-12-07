@@ -14552,6 +14552,8 @@ const LEMD_TAXI_EDGES = [
   // =========================================================
   const FUEL_PRICE_PER_LITER = 2; // $2 per liter
   const PAY_PER_PASSENGER = 500;  // $500 per passagerare
+  const BUS_FEE_PER_PASSENGER = 100; // extra avgift när bussen hämtar passagerare till planet
+  const BUS_PAY_FACTOR = 0.8;        // 20% lägre betalning per passagerare vid busshämtning
 
   const AIRCRAFT_DATA = {
     cessna: {
@@ -14649,7 +14651,8 @@ const LEMD_TAXI_EDGES = [
       count: 0,
       destAirportId: null,
       usedAutoFlight: false,
-      usedAutoland: false
+      usedAutoland: false,
+      busPickup: false
     },
     activeZone: null,
     insideAirport: null,
@@ -14659,32 +14662,85 @@ const LEMD_TAXI_EDGES = [
   // =========================================================
   // 2.1 SPARANDE MELLAN OMGÅNGAR (localStorage)
   // =========================================================
-  const SAVE_KEY = 'hf-save-v1';
-  let hadSave = false;
+  const SAVE_PREFIX = 'hf-save-v1:slot';
+  const MAX_SLOTS = 4;
+  let activeSlot = 1;
+  let profileChosen = false;
   try {
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (saved) {
-      hadSave = true;
-      if (Number.isFinite(saved.money)) state.money = saved.money;
-      if (Number.isFinite(saved.loan)) state.loan = saved.loan;
-      state.loanRepaymentArmed = !!saved.loanRepaymentArmed;
-      if (AIRCRAFT_DATA[saved.planeType]) state.planeType = saved.planeType;
-      for (const t of Object.keys(state.fuel)) {
-        if (saved.fuel && Number.isFinite(saved.fuel[t])) state.fuel[t] = saved.fuel[t];
-      }
-      if (saved.ownedPaints) state.ownedPaints = { ...state.ownedPaints, ...saved.ownedPaints };
-      if (saved.paint) state.paint = { ...state.paint, ...saved.paint };
-      if (saved.upgrades) {
-        for (const t of Object.keys(state.upgrades)) {
-          if (saved.upgrades[t]) Object.assign(state.upgrades[t], saved.upgrades[t]);
-        }
-      }
+    // Gammal enskild sparning migreras en gång till profil 1.
+    const legacy = localStorage.getItem('hf-save-v1');
+    if (legacy) {
+      if (!localStorage.getItem(SAVE_PREFIX + '1')) localStorage.setItem(SAVE_PREFIX + '1', legacy);
+      localStorage.removeItem('hf-save-v1');
     }
   } catch (e) {}
 
-  function saveState() {
+  function slotKey(n) { return SAVE_PREFIX + n; }
+  function readSlot(n) {
+    try { return JSON.parse(localStorage.getItem(slotKey(n)) || 'null'); } catch (e) { return null; }
+  }
+  function loadSlotIntoState(saved) {
+    if (!saved) return;
+    if (Number.isFinite(saved.money)) state.money = saved.money;
+    if (Number.isFinite(saved.loan)) state.loan = saved.loan;
+    state.loanRepaymentArmed = !!saved.loanRepaymentArmed;
+    if (AIRCRAFT_DATA[saved.planeType]) state.planeType = saved.planeType;
+    for (const t of Object.keys(state.fuel)) {
+      if (saved.fuel && Number.isFinite(saved.fuel[t])) state.fuel[t] = saved.fuel[t];
+    }
+    if (saved.ownedPaints) state.ownedPaints = { ...state.ownedPaints, ...saved.ownedPaints };
+    if (saved.paint) state.paint = { ...state.paint, ...saved.paint };
+    if (saved.upgrades) {
+      for (const t of Object.keys(state.upgrades)) {
+        if (saved.upgrades[t]) Object.assign(state.upgrades[t], saved.upgrades[t]);
+      }
+    }
+  }
+  function resetStateToDefaults() {
+    state.money = 150;
+    state.loan = 0;
+    state.loanRepaymentArmed = false;
+    state.planeType = 'cessna';
+    state.active = true;
+    state.fuel = { cessna: 212, boeing: 60000, gripen: 3400 };
+    state.ownedPaints = { default: true };
+    state.paint = { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff' };
+    state.upgrades = {
+      cessna: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
+    };
+    state.passengers.count = 0;
+    state.passengers.destAirportId = null;
+    state.passengers.originGateId = null;
+    state.passengers.usedAutoFlight = false;
+    state.passengers.usedAutoland = false;
+    state.passengers.busPickup = false;
+    state.activeZone = null;
+    state.insideAirport = null;
+    state.route = [];
+  }
+  function selectSlot(n) {
+    profileChosen = true;
+    activeSlot = n;
+    resetStateToDefaults();
+    const saved = readSlot(n);
+    loadSlotIntoState(saved);
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({
+      if (typeof hooks.onPlaneSwitch === 'function') hooks.onPlaneSwitch(state.planeType);
+      if (typeof hooks.onPaint === 'function') hooks.onPaint(state.paint[state.planeType], state.planeType);
+    } catch (e) {}
+    hideStartMenu();
+    toast(saved
+      ? `Profil ${n} laddad – $${Math.floor(state.money).toLocaleString()}, ${AIRCRAFT_DATA[state.planeType].name}`
+      : `Nytt spel startat i profil ${n}`);
+    saveState();
+  }
+
+  function saveState() {
+    if (!profileChosen) return;
+    try {
+      localStorage.setItem(slotKey(activeSlot), JSON.stringify({
         money: state.money,
         loan: state.loan,
         loanRepaymentArmed: state.loanRepaymentArmed,
@@ -14692,7 +14748,8 @@ const LEMD_TAXI_EDGES = [
         fuel: state.fuel,
         ownedPaints: state.ownedPaints,
         paint: state.paint,
-        upgrades: state.upgrades
+        upgrades: state.upgrades,
+        savedAt: Date.now()
       }));
     } catch (e) {}
   }
@@ -14801,6 +14858,20 @@ const LEMD_TAXI_EDGES = [
         #fs-hud { bottom: 92px; left: 8px; min-width: 0; width: min(340px, calc(100vw - 16px)); max-height: 38vh; }
       }
       .fs-card { background: #1e293b; padding: 8px; border-radius: 8px; }
+      #fs-startmenu {
+        display: none; position: fixed; inset: 0; z-index: 100002;
+        background: rgba(2, 6, 23, 0.92); color: #f8fafc;
+        font: 14px system-ui, sans-serif; align-items: center; justify-content: center;
+      }
+      #fs-startmenu .fs-sm-box { width: min(560px, 94vw); background: #0f172a; border: 1px solid #475569; border-radius: 14px; padding: 20px; }
+      #fs-startmenu h1 { margin: 0 0 4px; font-size: 22px; }
+      #fs-startmenu .fs-sm-sub { color: #94a3b8; font-size: 12px; margin-bottom: 10px; }
+      #fs-startmenu .fs-slot { display: flex; align-items: center; gap: 10px; background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+      #fs-startmenu .fs-slot-info { flex: 1; }
+      #fs-startmenu .fs-slot-title { font-weight: 700; }
+      #fs-startmenu .fs-slot-meta { color: #94a3b8; font-size: 12px; margin-top: 2px; }
+      #fs-startmenu button.fs-del { background: #7f1d1d; padding: 5px 8px; }
+      #fs-startmenu .fs-skip { margin-top: 14px; color: #64748b; font-size: 12px; background: none; border: none; cursor: pointer; text-decoration: underline; padding: 0; font-family: inherit; }
       #fs-toast {
         position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 100001;
         background: #0f172a; color: #4ade80; border: 1px solid #4ade80;
@@ -14808,6 +14879,7 @@ const LEMD_TAXI_EDGES = [
       }
     </style>
 
+    <div id="fs-startmenu"></div>
     <div id="fs-hud">
       <div id="fs-hud-main">
         <div class="fs-row" style="margin-top:0">
@@ -14832,6 +14904,7 @@ const LEMD_TAXI_EDGES = [
           <button id="fs-open-garage" style="background:#15803d">Garage</button>
           <button id="fs-open-fuel" style="background:#ca8a04">Tanka</button>
           <button id="fs-open-pax">Passagerare</button>
+          <button id="fs-open-menu" style="background:#64748b">Profiler</button>
         </div>
       </div>
       <div style="margin-top:6px">
@@ -14859,6 +14932,54 @@ const LEMD_TAXI_EDGES = [
   }
   cleanBtn.onclick = toggleCleanMode;
   addEventListener('keydown', e => { if (e.code === 'KeyJ' && !e.repeat) toggleCleanMode(); });
+
+  // =========================================================
+  // 3.4 STARTMENY: 4 PROFILER (SAVE SLOTS)
+  // =========================================================
+  const startMenuEl = document.getElementById('fs-startmenu');
+  function renderStartMenu() {
+    let rows = '';
+    for (let n = 1; n <= MAX_SLOTS; n++) {
+      const d = readSlot(n);
+      const meta = d
+        ? `$${Math.floor(d.money || 0).toLocaleString()} · ${AIRCRAFT_DATA[d.planeType] ? AIRCRAFT_DATA[d.planeType].name : 'Cessna 172'}${d.loan ? ' · Lån $' + Math.ceil(d.loan).toLocaleString() : ''}`
+        : 'Tom profil – starta ett nytt spel';
+      rows += `
+        <div class="fs-slot">
+          <div class="fs-slot-info">
+            <div class="fs-slot-title">Profil ${n}${activeSlot === n && profileChosen ? ' (aktiv)' : ''}</div>
+            <div class="fs-slot-meta">${meta}</div>
+          </div>
+          <button data-play="${n}">${d ? 'Spela' : 'Starta'}</button>
+          ${d ? `<button class="fs-del" data-del="${n}">🗑</button>` : ''}
+        </div>`;
+    }
+    startMenuEl.innerHTML = `
+      <div class="fs-sm-box">
+        <h1>✈️ Himmelsflyg</h1>
+        <div class="fs-sm-sub">Välj profil (max 4 save games). Spelet sparar automatiskt till vald profil.</div>
+        ${rows}
+        <button class="fs-skip" id="fs-sm-skip">Spela vidare utan profil (sparas inte)</button>
+      </div>`;
+    startMenuEl.querySelectorAll('[data-play]').forEach(btn => {
+      btn.onclick = () => selectSlot(Number(btn.dataset.play));
+    });
+    startMenuEl.querySelectorAll('[data-del]').forEach(btn => {
+      btn.onclick = () => {
+        try { localStorage.removeItem(slotKey(Number(btn.dataset.del))); } catch (e) {}
+        renderStartMenu();
+      };
+    });
+    document.getElementById('fs-sm-skip').onclick = () => { hideStartMenu(); toast('Spelar utan profil – framsteg sparas inte'); };
+  }
+  function showStartMenu() {
+    if (profileChosen) saveState();
+    renderStartMenu();
+    startMenuEl.style.display = 'flex';
+  }
+  function hideStartMenu() { startMenuEl.style.display = 'none'; }
+  document.getElementById('fs-open-menu').onclick = showStartMenu;
+  showStartMenu();
 
   // =========================================================
   // 3.5 FULLSKÄRMSKARTA (M): zoom, flygplatsnamn, egen route.
@@ -15189,6 +15310,13 @@ const LEMD_TAXI_EDGES = [
       const waiting = gate ? gate.waiting : 0;
       const availableSeats = Math.min(waiting, mod.maxPassengers);
       const destAp = gate && gate.destId ? AIRPORTS.find(a => a.id === gate.destId) : null;
+      const busGate = (currentAirport && !currentAirport.serviceOnly && state.passengers.count === 0)
+        ? ((currentAirport.gates || []).filter(g => g.waiting > 0).sort((a, b) => b.waiting - a.waiting)[0] || null)
+        : null;
+      const busSeats = busGate ? Math.min(busGate.waiting, mod.maxPassengers) : 0;
+      const busFee = busSeats * BUS_FEE_PER_PASSENGER;
+      const busDestAp = busGate && busGate.destId ? AIRPORTS.find(a => a.id === busGate.destId) : null;
+      const canBus = !!(busGate && busSeats > 0);
       modal.innerHTML = `
         <div class="fs-row" style="margin-top:0"><strong>🧳 Boarding – ${gate ? gate.label : 'ingen gate vald'}</strong><button id="fs-close" style="background:#dc2626">Stäng</button></div>
         <p>${gate
@@ -15202,9 +15330,23 @@ const LEMD_TAXI_EDGES = [
           </div>
           <p style="font-size:11px;color:#93c5fd;margin-top:6px">Passagerarna har förbokat resmål – destinationen går inte att välja.</p>
         ` : `<p style="color:#fbbf24">Inga passagerare kan hämtas här just nu.</p>`}
+        ${canBus ? `
+          <div class="fs-card" style="margin-top:10px">
+            <strong>🚌 Busshämtning till planet (remote stand)</strong>
+            <div style="font-size:11px;color:#cbd5e1;margin:4px 0">Bussen hämtar ${busSeats} passagerare från ${busGate.label} till där du står med planet – du slipper rulla till gaten.</div>
+            <div style="font-size:11px;color:#cbd5e1;margin:4px 0">Avgift: $${BUS_FEE_PER_PASSENGER}/passagerare = <strong>$${busFee.toLocaleString()}</strong> · Betalning vid framkomst: ${Math.round(BUS_PAY_FACTOR * 100)}% ($${Math.round(busSeats * PAY_PER_PASSENGER * BUS_PAY_FACTOR).toLocaleString()})${busDestAp ? ` · Resmål: ${busDestAp.name}` : ''}</div>
+            <button style="width:100%" data-bus="1" ${state.money < busFee ? 'disabled' : ''}>Beställ buss – $${busFee.toLocaleString()}</button>
+            ${state.money < busFee ? `<p style="font-size:11px;color:#fbbf24;margin:4px 0 0">För lite pengar för bussen.</p>` : ''}
+          </div>
+        ` : (currentAirport && !currentAirport.serviceOnly && state.passengers.count === 0
+          ? `<p style="font-size:11px;color:#94a3b8;margin-top:8px">🚌 Busshämtning finns när någon gate har väntande passagerare. Avgift $${BUS_FEE_PER_PASSENGER}/passagerare och 20% lägre betalning.</p>`
+          : '')}
       `;
       modal.querySelectorAll('[data-dest]').forEach(btn => {
         btn.onclick = () => { window.FlightSystems.boardPassengers(btn.dataset.dest, gateId); closeModal(); };
+      });
+      modal.querySelectorAll('[data-bus]').forEach(btn => {
+        btn.onclick = () => { window.FlightSystems.boardPassengers(busGate.destId, busGate.id, true); closeModal(); };
       });
     }
 
@@ -15322,7 +15464,7 @@ const LEMD_TAXI_EDGES = [
     return got;
   }
 
-  function boardPassengers(destId, gateId) {
+  function boardPassengers(destId, gateId, viaBus) {
     const type = state.planeType;
     if (type !== 'cessna' && type !== 'boeing') return toast('Endast Cessna och Boeing kan ta passagerare!');
     if (state.passengers.count > 0) return toast('Släpp av passagerarna först!');
@@ -15332,25 +15474,32 @@ const LEMD_TAXI_EDGES = [
     if (!gate) return toast('Kör till en boarding gate först!');
     const count = Math.min(gate.waiting, AIRCRAFT_DATA[type].maxPassengers);
     if (count <= 0) return toast('Inga passagerare väntar vid den här gaten!');
+    const fee = viaBus ? count * BUS_FEE_PER_PASSENGER : 0;
+    if (viaBus && state.money < fee) return toast(`För lite pengar för bussen! (kräver $${fee.toLocaleString()})`);
     gate.waiting -= count;
+    if (fee > 0) state.money -= fee;
     let dest = destId || gate.destId;
     if (!dest || dest === airportId) {
       const others = AIRPORTS.filter(a => a.id !== airportId && !a.serviceOnly);
       dest = others.length ? others[Math.floor(Math.random() * others.length)].id : null;
     }
-    if (!dest) { gate.waiting += count; return toast('Inget resmål är tillgängligt!'); }
+    if (!dest) { gate.waiting += count; if (fee > 0) state.money += fee; return toast('Inget resmål är tillgängligt!'); }
     state.passengers.count = count;
     state.passengers.destAirportId = dest;
     state.passengers.originGateId = gateId;
     state.passengers.usedAutoFlight = false;
     state.passengers.usedAutoland = false;
+    state.passengers.busPickup = !!viaBus;
     const destAp = AIRPORTS.find(a => a.id === dest);
-    toast(`Hämtade ${count} passagerare vid ${gate.label} – resmål: ${destAp ? destAp.name : dest}`);
+    toast(viaBus
+      ? `🚌 Bussen hämtar ${count} passagerare från ${gate.label} till planet – avgift $${fee.toLocaleString()}. Resmål: ${destAp ? destAp.name : dest} (${Math.round(BUS_PAY_FACTOR * 100)}% betalning)`
+      : `Hämtade ${count} passagerare vid ${gate.label} – resmål: ${destAp ? destAp.name : dest}`);
   }
 
   function abortTrip() {
     if (state.passengers.count <= 0) return toast('Du har inga passagerare ombord!');
     const n = state.passengers.count;
+    const wasBus = state.passengers.busPickup;
     const originAp = AIRPORTS.find(a => a.gates.some(g => g.id === state.passengers.originGateId));
     const gate = originAp?.gates.find(g => g.id === state.passengers.originGateId);
     if (gate) gate.waiting += n;
@@ -15359,7 +15508,8 @@ const LEMD_TAXI_EDGES = [
     state.passengers.originGateId = null;
     state.passengers.usedAutoFlight = false;
     state.passengers.usedAutoland = false;
-    toast(`Resan avbruten – ${n} passagerare tillbaka vid ${gate ? `${originAp.name} ${gate.label}` : 'avgångsgaten'} (ingen betalning)`);
+    state.passengers.busPickup = false;
+    toast(`Resan avbruten – ${n} passagerare tillbaka vid ${gate ? `${originAp.name} ${gate.label}` : 'avgångsgaten'} (ingen betalning${wasBus ? ', bussavgift återbetalas ej' : ''})`);
   }
 
   // Uppdatera logiken varje frame med ditt plans position & fart
@@ -15428,7 +15578,8 @@ const LEMD_TAXI_EDGES = [
         );
         if (arrivalGate) {
           const pax = state.passengers.count;
-          const mult = (state.passengers.usedAutoFlight ? 0.5 : 1) * (state.passengers.usedAutoland ? 0.8 : 1);
+          const busNote = state.passengers.busPickup ? ' – bussupphämtning' : '';
+          const mult = (state.passengers.usedAutoFlight ? 0.5 : 1) * (state.passengers.usedAutoland ? 0.8 : 1) * (state.passengers.busPickup ? BUS_PAY_FACTOR : 1);
           const pay = Math.round(pax * PAY_PER_PASSENGER * mult);
           state.money += pay;
           state.passengers.count = 0;
@@ -15436,7 +15587,8 @@ const LEMD_TAXI_EDGES = [
           state.passengers.originGateId = null;
           state.passengers.usedAutoFlight = false;
           state.passengers.usedAutoland = false;
-          toast(`Passagerarna gick av vid ${arrivalGate.label}! +$${pay.toLocaleString()}${mult < 1 ? ` (${Math.round(mult * 100)}% – autopilot använd)` : ''}`);
+          state.passengers.busPickup = false;
+          toast(`Passagerarna gick av vid ${arrivalGate.label}! +$${pay.toLocaleString()}${mult < 1 ? ` (${Math.round(mult * 100)}% av fullt pris${busNote})` : ''}`);
         }
       }
     }
@@ -15536,8 +15688,6 @@ const LEMD_TAXI_EDGES = [
     requestAnimationFrame(autoTick);
   }
   requestAnimationFrame(autoTick);
-  if (hadSave) setTimeout(() => toast('Profil laddad – pengar, bensin och uppgraderingar sparade!'), 800);
-
   window.FlightSystems = {
     state,
     airports: AIRPORTS,
@@ -15552,6 +15702,8 @@ const LEMD_TAXI_EDGES = [
     takeLoan,
     boardPassengers,
     abortTrip,
+    selectSlot,
+    showStartMenu,
     update
   };
 })();
