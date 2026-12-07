@@ -7761,6 +7761,1483 @@ const LEMD_TAXI_EDGES = [
 
     /**
      * =========================================================================
+     * MODUL 3.6: STADENS HÖGHUS — 20 VÄLDETALJERADE 3D-MODELLER
+     * Portered stadsgalleri. Varje modell har basen på y=0, userData.struct,
+     * userData.collider {w,d,h} och fasadmaterial med dayEmissive/nightEmissive
+     * för nattläge. Placeras i städerna av CitiesAndLandmarks.buildHighrises().
+     * =========================================================================
+     */
+
+const HighriseTextures = (() => {
+      const cache = {};
+
+      function createStudioEnvMap(mode = 'golden') {
+        const key = `env_${mode}`;
+        if (cache[key]) return cache[key];
+
+        const canvas = document.createElement('canvas');
+        canvas.width = 1024;
+        canvas.height = 512;
+        const ctx = canvas.getContext('2d');
+
+        const sky = ctx.createLinearGradient(0, 0, 0, 260);
+        if (mode === 'night') {
+          sky.addColorStop(0, '#030712');
+          sky.addColorStop(0.6, '#0f172a');
+          sky.addColorStop(1, '#1e3a8a');
+        } else if (mode === 'day') {
+          sky.addColorStop(0, '#1d4ed8');
+          sky.addColorStop(0.65, '#60a5fa');
+          sky.addColorStop(1, '#e0f2fe');
+        } else {
+          sky.addColorStop(0, '#1e3a8a');
+          sky.addColorStop(0.52, '#60a5fa');
+          sky.addColorStop(0.84, '#fed7aa');
+          sky.addColorStop(1, '#fef08a');
+        }
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, 1024, 260);
+
+        // Molnstråk för verklighetstrogna fasadreflektioner
+        for (let i = 0; i < 36; i++) {
+          const cx = (i * 193) % 1024;
+          const cy = 35 + ((i * 67) % 175);
+          const rx = 60 + (i % 4) * 32;
+          const ry = 10 + (i % 3) * 6;
+          const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rx);
+          g.addColorStop(0, mode === 'night' ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.75)');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const ground = ctx.createLinearGradient(0, 260, 0, 512);
+        ground.addColorStop(0, mode === 'night' ? '#090d16' : '#334155');
+        ground.addColorStop(1, mode === 'night' ? '#020617' : '#1e293b');
+        ctx.fillStyle = ground;
+        ctx.fillRect(0, 260, 1024, 252);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        if ('colorSpace' in tex && THREE.SRGBColorSpace) {
+          tex.colorSpace = THREE.SRGBColorSpace;
+        } else {
+          tex.encoding = THREE.sRGBEncoding;
+        }
+        tex.needsUpdate = true;
+        cache[key] = tex;
+        return tex;
+      }
+
+      /**
+       * Skapar komplett uppsättning kartor (map, normalMap, roughnessMap, emissiveMap)
+       * för olika typer av skyskrapefasader.
+       */
+      function createFacadeSet(style = 'curtain-blue', cols = 12, rows = 24, seed = 1) {
+        const key = `fac_${style}_${cols}_${rows}_${seed}`;
+        if (cache[key]) return cache[key];
+
+        const w = 512;
+        const h = 512;
+
+        const dC = document.createElement('canvas'); dC.width = w; dC.height = h;
+        const nC = document.createElement('canvas'); nC.width = w; nC.height = h;
+        const rC = document.createElement('canvas'); rC.width = w; rC.height = h;
+        const eC = document.createElement('canvas'); eC.width = w; eC.height = h;
+
+        const dCtx = dC.getContext('2d');
+        const nCtx = nC.getContext('2d');
+        const rCtx = rC.getContext('2d');
+        const eCtx = eC.getContext('2d');
+
+        const palettes = {
+          'curtain-blue': { frame: '#1e293b', spandrel: '#0f172a', glassA: '#1d4ed8', glassB: '#38bdf8', lit: [254, 240, 195], rough: 14 },
+          'curtain-dark': { frame: '#090d16', spandrel: '#111827', glassA: '#0f172a', glassB: '#1e293b', lit: [253, 224, 145], rough: 10 },
+          'curtain-gold': { frame: '#451a03', spandrel: '#78350f', glassA: '#92400e', glassB: '#d97706', lit: [255, 247, 220], rough: 16 },
+          'curtain-teal': { frame: '#0f292e', spandrel: '#134e4a', glassA: '#0f766e', glassB: '#2dd4bf', lit: [254, 243, 199], rough: 14 },
+          'stone-classic': { frame: '#d6cfc2', spandrel: '#c7beae', glassA: '#1e293b', glassB: '#334155', lit: [253, 230, 165], rough: 155 },
+          'terracotta':    { frame: '#8c3b2b', spandrel: '#732e20', glassA: '#1e293b', glassB: '#475569', lit: [254, 235, 180], rough: 165 },
+          'concrete-mod':  { frame: '#cbd5e1', spandrel: '#94a3b8', glassA: '#1e293b', glassB: '#334155', lit: [255, 238, 185], rough: 185 }
+        };
+
+        const pal = palettes[style] || palettes['curtain-blue'];
+        const isMasonry = style === 'stone-classic' || style === 'terracotta' || style === 'concrete-mod';
+
+        dCtx.fillStyle = pal.frame;
+        dCtx.fillRect(0, 0, w, h);
+
+        nCtx.fillStyle = 'rgb(128,128,255)';
+        nCtx.fillRect(0, 0, w, h);
+
+        rCtx.fillStyle = `rgb(${pal.rough},${pal.rough},${pal.rough})`;
+        rCtx.fillRect(0, 0, w, h);
+
+        eCtx.fillStyle = 'rgb(0,0,0)';
+        eCtx.fillRect(0, 0, w, h);
+
+        const cellW = w / cols;
+        const cellH = h / rows;
+        const padX = isMasonry ? cellW * 0.22 : Math.max(1.5, cellW * 0.08);
+        const padY = isMasonry ? cellH * 0.16 : Math.max(1.5, cellH * 0.14);
+
+        for (let r = 0; r < rows; r++) {
+          // Bjälklagsband (spandrel) mellan våningsplanen
+          dCtx.fillStyle = pal.spandrel;
+          dCtx.fillRect(0, r * cellH, w, padY * 0.85);
+
+          for (let c = 0; c < cols; c++) {
+            const h1 = Math.sin((r * 47 + c * 89 + seed * 31) * 12.9898) * 43758.5453;
+            const f1 = h1 - Math.floor(h1);
+            const f2 = (h1 * 7.13) - Math.floor(h1 * 7.13);
+
+            const gx = c * cellW + padX;
+            const gy = r * cellH + padY;
+            const gw = cellW - padX * 2;
+            const gh = cellH - padY * 1.4;
+
+            dCtx.fillStyle = f1 > 0.5 ? pal.glassA : pal.glassB;
+            dCtx.fillRect(gx, gy, gw, gh);
+
+            // Subtil fasad-vågighet i normal-map så varje fönsterruta reflekterar individuellt
+            const nx = Math.round(128 + (f1 - 0.5) * 24);
+            const ny = Math.round(128 + (f2 - 0.5) * 22);
+            nCtx.fillStyle = `rgb(${nx},${ny},253)`;
+            nCtx.fillRect(gx, gy, gw, gh);
+
+            // Själva fönsterglaset är blankt (låg roughness)
+            const gRough = Math.round(6 + f1 * 10);
+            rCtx.fillStyle = `rgb(${gRough},${gRough},${gRough})`;
+            rCtx.fillRect(gx, gy, gw, gh);
+
+            // Upplysta kontors- och lägenhetsfönster (syns särskilt starkt i skymning/natt)
+            if (f1 > 0.44) {
+              const lvl = 0.45 + f2 * 0.55;
+              const lr = Math.round(pal.lit[0] * lvl);
+              const lg = Math.round(pal.lit[1] * lvl);
+              const lb = Math.round(pal.lit[2] * lvl);
+              eCtx.fillStyle = `rgb(${lr},${lg},${lb})`;
+              eCtx.fillRect(gx + 1, gy + 1, Math.max(1, gw - 2), Math.max(1, gh - 2));
+            }
+          }
+        }
+
+        const wrap = (c, isColor = false) => {
+          const t = new THREE.CanvasTexture(c);
+          t.wrapS = THREE.RepeatWrapping;
+          t.wrapT = THREE.RepeatWrapping;
+          t.anisotropy = 4;
+          if (isColor) {
+            if ('colorSpace' in t && THREE.SRGBColorSpace) {
+              t.colorSpace = THREE.SRGBColorSpace;
+            } else {
+              t.encoding = THREE.sRGBEncoding;
+            }
+          }
+          return t;
+        };
+
+        const out = {
+          map: wrap(dC, true),
+          normalMap: wrap(nC, false),
+          roughnessMap: wrap(rC, false),
+          emissiveMap: wrap(eC, true)
+        };
+        cache[key] = out;
+        return out;
+      }
+
+      function createHelipadTexture() {
+        if (cache.helipad) return cache.helipad;
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, 0, 256, 256);
+
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(128, 128, 102, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(84, 68, 22, 120);
+        ctx.fillRect(150, 68, 22, 120);
+        ctx.fillRect(84, 117, 88, 22);
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.anisotropy = 4;
+        cache.helipad = tex;
+        return tex;
+      }
+
+      return { createStudioEnvMap, createFacadeSet, createHelipadTexture };
+    })();
+
+const ArchHelpers = {
+      makeGlassMaterial(facadeSet, envMap, tint = 0xffffff, opacity = 0.94, emissiveNight = 0.65) {
+        const mat = new THREE.MeshPhysicalMaterial({
+          color: tint,
+          map: facadeSet.map,
+          normalMap: facadeSet.normalMap,
+          normalScale: new THREE.Vector2(0.45, 0.45),
+          roughnessMap: facadeSet.roughnessMap,
+          roughness: 0.14,
+          metalness: 0.28,
+          clearcoat: 0.85,
+          clearcoatRoughness: 0.08,
+          emissive: 0xffe49e,
+          emissiveMap: facadeSet.emissiveMap,
+          emissiveIntensity: emissiveNight,
+          envMap,
+          envMapIntensity: 1.8,
+          transparent: opacity < 1,
+          opacity
+        });
+        mat.userData.dayEmissive = emissiveNight * 0.25;
+        mat.userData.nightEmissive = emissiveNight * 1.45;
+        return mat;
+      },
+
+      makeMasonryMaterial(facadeSet, tint = 0xffffff, emissiveNight = 0.55) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: tint,
+          map: facadeSet.map,
+          normalMap: facadeSet.normalMap,
+          normalScale: new THREE.Vector2(0.35, 0.35),
+          roughnessMap: facadeSet.roughnessMap,
+          roughness: 0.62,
+          metalness: 0.14,
+          emissive: 0xffdf91,
+          emissiveMap: facadeSet.emissiveMap,
+          emissiveIntensity: emissiveNight
+        });
+        mat.userData.dayEmissive = emissiveNight * 0.2;
+        mat.userData.nightEmissive = emissiveNight * 1.35;
+        return mat;
+      },
+
+      // Detaljerad entrélobby med skärmtak, pelare, karuselldörrar och varmt ljus
+      addLobbyEntrance(group, width, depth, height = 2.6, frameMat, glassMat) {
+        const lobby = new THREE.Group();
+
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(width + 0.6, 0.28, depth + 0.6), frameMat);
+        plinth.position.y = 0.14;
+        lobby.add(plinth);
+
+        const warmCore = new THREE.Mesh(
+          new THREE.BoxGeometry(width - 0.5, height - 0.35, depth - 0.5),
+          new THREE.MeshStandardMaterial({
+            color: 0xfef3c7,
+            emissive: 0xf59e0b,
+            emissiveIntensity: 0.42,
+            roughness: 0.4
+          })
+        );
+        warmCore.position.y = 0.28 + (height - 0.35) * 0.5;
+        lobby.add(warmCore);
+
+        const glassShell = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), glassMat);
+        glassShell.position.y = height * 0.5;
+        lobby.add(glassShell);
+
+        // Entréskärmtak på framsidan (+Z)
+        const canopyW = Math.min(width * 0.55, 3.4);
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(canopyW, 0.18, 1.35), frameMat);
+        canopy.position.set(0, height * 0.72, depth * 0.5 + 0.62);
+        lobby.add(canopy);
+
+        for (const sx of [-canopyW * 0.38, canopyW * 0.38]) {
+          const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.15, 6), frameMat);
+          rod.position.set(sx, height * 0.72 + 0.38, depth * 0.5 + 0.55);
+          rod.rotation.x = -0.68;
+          lobby.add(rod);
+        }
+
+        // Karuselldörr
+        const revDoor = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.55, 0.55, height * 0.66, 14),
+          glassMat
+        );
+        revDoor.position.set(0, height * 0.33, depth * 0.5 + 0.12);
+        lobby.add(revDoor);
+
+        group.add(lobby);
+      },
+
+      // Helikopterplatta (H) på taket med bärande ben och gröna kantljus
+      addHelipad(group, x, y, z, radius = 2.0, steelMat) {
+        const hg = new THREE.Group();
+        hg.position.set(x, y, z);
+
+        const legOffsets = [
+          [-radius * 0.55, -radius * 0.55],
+          [radius * 0.55, -radius * 0.55],
+          [-radius * 0.55, radius * 0.55],
+          [radius * 0.55, radius * 0.55]
+        ];
+        for (const [lx, lz] of legOffsets) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.75, 8), steelMat);
+          leg.position.set(lx, 0.375, lz);
+          hg.add(leg);
+        }
+
+        const deck = new THREE.Mesh(
+          new THREE.CylinderGeometry(radius, radius * 0.96, 0.22, 24),
+          new THREE.MeshStandardMaterial({
+            map: HighriseTextures.createHelipadTexture(),
+            roughness: 0.75,
+            metalness: 0.2
+          })
+        );
+        deck.position.y = 0.82;
+        hg.add(deck);
+
+        const rim = new THREE.Mesh(
+          new THREE.TorusGeometry(radius + 0.08, 0.06, 8, 24),
+          steelMat
+        );
+        rim.rotation.x = Math.PI * 0.5;
+        rim.position.y = 0.85;
+        hg.add(rim);
+
+        const greenLightMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), greenLightMat);
+          bulb.position.set(Math.cos(a) * (radius + 0.06), 0.96, Math.sin(a) * (radius + 0.06));
+          hg.add(bulb);
+        }
+
+        group.add(hg);
+      },
+
+      // Teknisk VVS- och fläktanläggning på taket
+      addRooftopHVAC(group, x, y, z, w = 2.0, d = 1.4, steelMat, darkMat) {
+        const unit = new THREE.Group();
+        unit.position.set(x, y, z);
+
+        const box = new THREE.Mesh(new THREE.BoxGeometry(w, 0.75, d), steelMat);
+        box.position.y = 0.375;
+        unit.add(box);
+
+        const fanCount = Math.max(1, Math.floor(w / 0.85));
+        for (let i = 0; i < fanCount; i++) {
+          const fx = -w * 0.35 + (fanCount === 1 ? w * 0.35 : (i / (fanCount - 1)) * w * 0.7);
+          const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.14, 12), darkMat);
+          fan.position.set(fx, 0.81, 0);
+          unit.add(fan);
+        }
+        group.add(unit);
+      },
+
+      // Fasadtvättkran (BMU) på taket
+      addBMUCrane(group, x, y, z, boomLen = 2.4, steelMat) {
+        const bmu = new THREE.Group();
+        bmu.position.set(x, y, z);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.55, 0.65), steelMat);
+        base.position.y = 0.275;
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 1.3, 8), steelMat);
+        mast.position.y = 0.95;
+        const boom = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, boomLen), steelMat);
+        boom.position.set(0, 1.55, boomLen * 0.35);
+        boom.rotation.x = -0.18;
+        bmu.add(base, mast, boom);
+        group.add(bmu);
+      },
+
+      // Flyghinderljus (röd blinkande varningslampa) högst upp
+      addAviationBeacon(group, x, y, z, beacons) {
+        const mast = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.03, 0.06, 1.1, 6),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.7 })
+        );
+        mast.position.set(x, y + 0.55, z);
+        const bulbMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), bulbMat);
+        bulb.position.set(x, y + 1.15, z);
+        group.add(mast, bulb);
+        if (beacons) beacons.push(bulb);
+      },
+
+      // Lummigt balkongträd för gröna skyskrapor och takträdgårdar
+      addFoliageCluster(group, x, y, z, scale = 1.0, seed = 1) {
+        const colors = [0x2d6a4f, 0x40916c, 0x52b788, 0x386641];
+        const col = colors[seed % colors.length];
+        const leafMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.85 });
+        const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 * scale, 1), leafMat);
+        crown.scale.set(1.15, 0.85, 1.15);
+        crown.position.set(x, y + 0.34 * scale, z);
+        group.add(crown);
+      },
+
+      // Sätter userData.struct = true samt kollisionsbox så byggnaden fungerar direkt i Himmelsflyg
+      finalizeBuilding(group, width, depth, height) {
+        group.traverse(obj => {
+          obj.userData.struct = true;
+          if (obj.isMesh) {
+            obj.castShadow = true;
+            obj.receiveShadow = true;
+          }
+        });
+        group.userData.collider = { w: width, d: depth, h: height };
+        return group;
+      }
+    };
+
+/**
+     * =========================================================================
+     * DEL 3: DE 20 VÄLDETALJERADE HÖGHUSMODELLERNA (01 – 20)
+     * Varje funktion tar emot { envMap, beacons, animatedParts } och returnerar
+     * en komplett THREE.Group med botten exakt på y = 0.
+     * =========================================================================
+     */
+
+    // -------------------------------------------------------------------------
+    // 01. THE SHARD CRYSTALLINE SPIRE (London-inspirerad glaspyramidskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise01_ShardSpire(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 14, 34, 101);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xdbeafe, 0.90, 0.65);
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.78 });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.65 });
+
+      // Sockel & entrépodium
+      ArchHelpers.addLobbyEntrance(g, 8.2, 8.2, 2.8, frameMat, glassMat);
+
+      // Inre avsmalnande glaskärna
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 4.1, 41.5, 8), glassMat);
+      core.position.y = 20.75;
+      core.rotation.y = Math.PI / 8;
+      g.add(core);
+
+      // 8 överlappande, lutande kristallina glasfasad-skärvor i olika höjd
+      const shardHeights = [37, 42, 39, 45, 38, 43.5, 40, 46];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const sh = shardHeights[i];
+        const shardGroup = new THREE.Group();
+        shardGroup.rotation.y = a;
+
+        const pane = new THREE.Mesh(new THREE.ConeGeometry(3.2, sh, 4, 1, true), glassMat);
+        pane.position.set(0, sh * 0.5, 1.45);
+        pane.rotation.x = -0.068;
+        pane.scale.set(1.0, 1.0, 0.14);
+
+        const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.12, sh * 0.98, 0.18), frameMat);
+        ribL.position.set(-1.35, sh * 0.49, 1.55);
+        ribL.rotation.x = -0.065;
+        ribL.rotation.z = -0.042;
+
+        const ribR = ribL.clone();
+        ribR.position.x = 1.35;
+        ribR.rotation.z = 0.042;
+
+        shardGroup.add(pane, ribL, ribR);
+        g.add(shardGroup);
+      }
+
+      // Öppen fackverkskrona i toppen med diagonala stag
+      for (let lvl = 0; lvl < 4; lvl++) {
+        const y = 39 + lvl * 1.7;
+        const r = 1.35 - lvl * 0.18;
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.06, 0.14, 8), frameMat);
+        ring.position.y = y;
+        g.add(ring);
+      }
+      ArchHelpers.addAviationBeacon(g, 0, 46.2, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.6, 8.6, 47.5);
+    }
+
+    // -------------------------------------------------------------------------
+    // 02. TURNING TORSO HELIX TOWER (Malmö/Stockholm-inspirerad vriden skrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise02_TurningTorso(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 10, 6, 102);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xe0f2fe, 0.94, 0.65);
+      const whiteSteel = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32, metalness: 0.45 });
+      const darkTrim = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.6 });
+
+      // Låg sockel
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.1, 1.6, 12), whiteSteel);
+      base.position.y = 0.8;
+      g.add(base);
+
+      // 9 vridna kuber staplade på varandra (total vridning 90 grader)
+      const cubes = 9;
+      const cubeH = 3.85;
+      const gap = 0.25;
+      for (let i = 0; i < cubes; i++) {
+        const yCenter = 1.6 + i * (cubeH + gap) + cubeH * 0.5;
+        const twist = (i / (cubes - 1)) * (Math.PI * 0.5);
+
+        const seg = new THREE.Group();
+        seg.position.y = yCenter;
+        seg.rotation.y = twist;
+
+        // Femkantig / avfasad kubkropp
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 3.25, cubeH, 5), glassMat);
+        const topPlate = new THREE.Mesh(new THREE.CylinderGeometry(3.28, 3.28, 0.22, 5), whiteSteel);
+        topPlate.position.y = cubeH * 0.5 - 0.1;
+        const botPlate = topPlate.clone();
+        botPlate.position.y = -cubeH * 0.5 + 0.1;
+
+        // Hörnpelare på varje segment
+        for (let c = 0; c < 5; c++) {
+          const ca = (c / 5) * Math.PI * 2;
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, cubeH, 0.24), whiteSteel);
+          col.position.set(Math.sin(ca) * 3.15, 0, Math.cos(ca) * 3.15);
+          seg.add(col);
+        }
+
+        // Utvändig vit stålryggrad som sträcker sig ut mot ryggradspelaren
+        const outrigger = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, 2.2), whiteSteel);
+        outrigger.position.set(0, 0, 3.3);
+        seg.add(body, topPlate, botPlate, outrigger);
+        g.add(seg);
+
+        // Skuggad midja mellan segmenten
+        if (i < cubes - 1) {
+          const waist = new THREE.Mesh(new THREE.CylinderGeometry(2.45, 2.45, gap + 0.08, 12), darkTrim);
+          waist.position.y = yCenter + cubeH * 0.5 + gap * 0.5;
+          g.add(waist);
+        }
+      }
+
+      const topY = 1.6 + cubes * (cubeH + gap);
+      // Yttre ryggradsmast på ena sidan
+      const spine = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.48, topY + 2.5, 12), whiteSteel);
+      spine.position.set(0, (topY + 2.5) * 0.5, 4.15);
+      g.add(spine);
+
+      ArchHelpers.addHelipad(g, 0, topY, 0, 2.1, darkTrim);
+      ArchHelpers.addAviationBeacon(g, 0, topY + 2.5, 4.15, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 7.6, 8.6, topY + 3.6);
+    }
+
+    // -------------------------------------------------------------------------
+    // 03. MAIN TRI-SKYGARDEN TOWER (Frankfurt-inspirerad triangel-skyskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise03_TriSkygarden(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-teal', 12, 28, 103);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xccfbf1, 0.92, 0.65);
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.38, metalness: 0.55 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+
+      ArchHelpers.addLobbyEntrance(g, 7.8, 7.8, 2.8, darkMat, glassMat);
+
+      // Tre runda hörnkärnor (triangulär plan)
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+        const h = 36 + i * 2.2;
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.25, h, 16), steelMat);
+        core.position.set(Math.cos(a) * 3.1, h * 0.5, Math.sin(a) * 3.1);
+        g.add(core);
+      }
+
+      // Huvudkropp i triangelform med 4 Spiralformade Sky-Gardens
+      const mainH = 38;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.9, mainH, 3), glassMat);
+      body.position.y = mainH * 0.5;
+      g.add(body);
+
+      for (let sg = 0; sg < 4; sg++) {
+        const y = 7 + sg * 7.2;
+        const rot = (sg % 3) * ((Math.PI * 2) / 3);
+        const garden = new THREE.Group();
+        garden.position.y = y;
+        garden.rotation.y = rot;
+
+        const terrace = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.25, 1.6), steelMat);
+        terrace.position.set(0, 0, 2.2);
+        garden.add(terrace);
+
+        for (let t = -1; t <= 1; t++) {
+          ArchHelpers.addFoliageCluster(garden, t * 0.95, 0.15, 2.3, 0.9, sg + t + 2);
+        }
+        g.add(garden);
+      }
+
+      // Stegad krona och hög fackverksspira
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.2, 3.2, 3), darkMat);
+      crown.position.y = mainH + 1.6;
+      g.add(crown);
+
+      const spireBaseY = mainH + 3.2;
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.55, 9.5, 8), steelMat);
+      spire.position.y = spireBaseY + 4.75;
+      g.add(spire);
+      ArchHelpers.addAviationBeacon(g, 0, spireBaseY + 9.5, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.2, 8.2, spireBaseY + 10.6);
+    }
+
+    // -------------------------------------------------------------------------
+    // 04. TOUR FIRST WINGED SKYSCRAPER (Paris La Défense-inspirerad vingskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise04_TourFirstWing(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 14, 32, 104);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xbfdbfe, 0.94, 0.7);
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3, metalness: 0.65 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.6 });
+
+      ArchHelpers.addLobbyEntrance(g, 8.8, 6.8, 3.0, darkMat, glassMat);
+
+      // Tre sammanflätade, vinklade vingar i olika höjd
+      const wings = [
+        { x: -1.8, z: 0.6, w: 4.2, d: 3.6, h: 35, ry: 0.28 },
+        { x: 1.6,  z: -0.5, w: 4.4, d: 3.8, h: 41, ry: -0.24 },
+        { x: 0.0,  z: 0.2, w: 3.8, d: 4.8, h: 44.5, ry: 0.06 }
+      ];
+
+      for (const w of wings) {
+        const wg = new THREE.Group();
+        wg.position.set(w.x, 0, w.z);
+        wg.rotation.y = w.ry;
+
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(w.w, w.h, w.d), glassMat);
+        tower.position.y = w.h * 0.5;
+        wg.add(tower);
+
+        // Vertikala ljusa solavskärmningsfenor
+        for (let fx = -w.w * 0.45; fx <= w.w * 0.45; fx += 0.65) {
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, w.h, w.d + 0.16), silverMat);
+          fin.position.set(fx, w.h * 0.5, 0);
+          wg.add(fin);
+        }
+
+        // Snedskuret takkrön
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(w.w + 0.2, 0.7, w.d + 0.2), silverMat);
+        cap.position.y = w.h + 0.2;
+        cap.rotation.z = w.x < 0 ? 0.14 : -0.14;
+        wg.add(cap);
+
+        g.add(wg);
+      }
+
+      // Två kommunikationsmaster på högsta vingen
+      ArchHelpers.addAviationBeacon(g, -0.7, 45.0, 0.2, ctx.beacons);
+      ArchHelpers.addAviationBeacon(g, 0.7, 45.0, 0.2, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 9.0, 7.2, 46.2);
+    }
+
+    // -------------------------------------------------------------------------
+    // 05. FEDERATION TWIN-SAIL COMPLEX (Moskva City-inspirerad tvillingskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise05_FederationTwin(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-gold', 12, 30, 105);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xfef3c7, 0.93, 0.72);
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.35, metalness: 0.72 });
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
+
+      // Gemensamt 3-vånings podium
+      const podium = new THREE.Mesh(new THREE.CylinderGeometry(5.6, 6.0, 3.2, 24), glassMat);
+      podium.scale.set(1.15, 1, 0.75);
+      podium.position.y = 1.6;
+      const podiumRoof = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 5.8, 0.35, 24), stoneMat);
+      podiumRoof.scale.set(1.15, 1, 0.75);
+      podiumRoof.position.y = 3.3;
+      g.add(podium, podiumRoof);
+
+      // Västra tornet (35 enheter) & Östra tornet (45 enheter)
+      const specs = [
+        { x: -2.6, h: 35, rBot: 2.6, rTop: 2.0 },
+        { x: 2.6,  h: 45, rBot: 2.8, rTop: 2.1 }
+      ];
+      for (const s of specs) {
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(s.rTop, s.rBot, s.h, 6), glassMat);
+        t.position.set(s.x, s.h * 0.5, 0);
+        g.add(t);
+
+        // Horisontella bronsband vart 6:e våningsplan
+        for (let y = 6; y < s.h; y += 6) {
+          const frac = y / s.h;
+          const r = s.rBot + (s.rTop - s.rBot) * frac + 0.08;
+          const band = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.28, 6), bronzeMat);
+          band.position.set(s.x, y, 0);
+          g.add(band);
+        }
+      }
+
+      // Inglasad skybridge på hög höjd (y = 26)
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.8, 1.8), glassMat);
+      bridge.position.set(0, 26, 0);
+      const bridgeTruss = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.35, 2.0), bronzeMat);
+      bridgeTruss.position.set(0, 25.0, 0);
+      g.add(bridge, bridgeTruss);
+
+      // Central panoramahiss-spira mellan tornen
+      const centerSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.65, 48.5, 10), bronzeMat);
+      centerSpire.position.set(0, 24.25, 0.6);
+      g.add(centerSpire);
+      ArchHelpers.addAviationBeacon(g, 0, 48.5, 0.6, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 11.4, 8.6, 49.7);
+    }
+
+    // -------------------------------------------------------------------------
+    // 06. CASPIAN FLAME TOWER (Baku-inspirerad flamformad skyskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise06_FlameTower(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 12, 28, 106);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0x38bdf8, 0.94, 0.78);
+      const goldRibMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.7
+      });
+      const podiumMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
+
+      // Terrasserat podium
+      const pod1 = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.6, 1.6, 20), podiumMat);
+      pod1.position.y = 0.8;
+      const pod2 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 1.4, 20), glassMat);
+      pod2.position.y = 2.3;
+      g.add(pod1, pod2);
+
+      // 20 staplade skivor som svänger likt en flamma mot spetsen
+      const steps = 20;
+      const totalH = 40;
+      const stepH = totalH / steps;
+      for (let i = 0; i < steps; i++) {
+        const t = i / (steps - 1);
+        const y = 3.0 + i * stepH + stepH * 0.5;
+        const width = 4.2 * Math.sin((1 - t * 0.88) * Math.PI * 0.5) + 0.25;
+        const depth = 2.6 * (1 - t * 0.78) + 0.2;
+        const curveX = Math.sin(t * Math.PI * 1.15) * 1.35;
+
+        const slice = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.92, width, stepH * 0.96, 12), glassMat);
+        slice.scale.set(1, 1, depth / width);
+        slice.position.set(curveX, y, 0);
+        slice.rotation.z = -Math.cos(t * Math.PI * 1.15) * 0.12;
+        g.add(slice);
+
+        // Lysande guldram runt flamman
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(width * 0.96, width * 1.03, 0.14, 12), goldRibMat);
+        rim.scale.set(1, 1, depth / width);
+        rim.position.set(curveX, y + stepH * 0.45, 0);
+        g.add(rim);
+      }
+
+      ArchHelpers.addAviationBeacon(g, -0.55, 43.0, 0, ctx.beacons);
+      return ArchHelpers.finalizeBuilding(g, 10.4, 8.8, 44.2);
+    }
+
+    // -------------------------------------------------------------------------
+    // 07. BOSCO VERTICALE GREEN TOWER (Milano-inspirerad grön terrass-skrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise07_BoscoVerticale(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-dark', 10, 24, 107);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0x334155, 0.95, 0.65);
+      const balconyMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
+      const darkCore = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+      // Mörk inre kärna
+      const core = new THREE.Mesh(new THREE.BoxGeometry(5.2, 31.5, 5.2), glassMat);
+      core.position.y = 15.75;
+      g.add(core);
+
+      // 14 förskjutna, utkragande balkongplan med lummiga 3D-träd på varje våning
+      const levels = 14;
+      for (let i = 0; i < levels; i++) {
+        const y = 2.4 + i * 2.05;
+        const ox = (i % 2 === 0 ? 0.35 : -0.35);
+        const oz = (i % 3 === 0 ? 0.35 : -0.25);
+
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.24, 6.7), balconyMat);
+        slab.position.set(ox, y, oz);
+        g.add(slab);
+
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(6.75, 0.28, 6.75), darkCore);
+        rail.position.set(ox, y + 0.22, oz);
+        g.add(rail);
+
+        // Plantera träd längs balkongkanterna
+        for (let t = -2.4; t <= 2.4; t += 1.6) {
+          if ((i + Math.round(t)) % 2 === 0) {
+            ArchHelpers.addFoliageCluster(g, ox + t, y + 0.25, oz + 3.05, 0.95, i + 1);
+            ArchHelpers.addFoliageCluster(g, ox - t, y + 0.25, oz - 3.05, 0.90, i + 2);
+          } else {
+            ArchHelpers.addFoliageCluster(g, ox + 3.05, y + 0.25, oz + t, 0.95, i + 3);
+            ArchHelpers.addFoliageCluster(g, ox - 3.05, y + 0.25, oz - t, 0.90, i + 4);
+          }
+        }
+      }
+
+      // Solcellspergola & trädgård på taket
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.4, 5.8), balconyMat);
+      roof.position.y = 31.7;
+      g.add(roof);
+      for (let px = -2; px <= 2; px += 2) {
+        const pergola = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 5.4), darkCore);
+        pergola.position.set(px, 32.8, 0);
+        g.add(pergola);
+      }
+      ArchHelpers.addAviationBeacon(g, 2.2, 32.9, 2.2, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 7.6, 7.6, 34.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // 08. GHERKIN DIAGRID BULLET TOWER (London/Barcelona-inspirerad kupolskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise08_DiagridBullet(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-teal', 16, 26, 108);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0x99f6e4, 0.92, 0.68);
+      const diagridMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.32, metalness: 0.72 });
+      const darkCapMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.8 });
+
+      // Arkadpelare vid entrén
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 3.0, 8), diagridMat);
+        col.position.set(Math.cos(a) * 3.3, 1.5, Math.sin(a) * 3.3);
+        col.rotation.z = Math.cos(a) * 0.14;
+        col.rotation.x = -Math.sin(a) * 0.14;
+        g.add(col);
+      }
+
+      // Aerodynamisk cigarr/kupolprofil av 16 våningsringar
+      const rings = 16;
+      const maxH = 36;
+      const hStep = (maxH - 2.6) / rings;
+      for (let i = 0; i < rings; i++) {
+        const t = i / (rings - 1);
+        const y = 2.6 + i * hStep + hStep * 0.5;
+        // Bredast kring 35 % höjd, smalnar sedan av mot kupolen
+        const r = 3.2 + Math.sin(t * Math.PI * 0.85) * 0.95 - Math.pow(t, 2.3) * 2.6;
+
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.98, r, hStep * 0.97, 20), glassMat);
+        drum.position.y = y;
+        g.add(drum);
+
+        const steelRing = new THREE.Mesh(new THREE.TorusGeometry(r + 0.04, 0.06, 6, 20), diagridMat);
+        steelRing.rotation.x = Math.PI * 0.5;
+        steelRing.position.y = y + hStep * 0.48;
+        g.add(steelRing);
+      }
+
+      // Glaskupol på toppen
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(1.55, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), darkCapMat);
+      dome.position.y = maxH - 0.2;
+      g.add(dome);
+      ArchHelpers.addAviationBeacon(g, 0, maxH + 1.35, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.4, 8.4, maxH + 2.5);
+    }
+
+    // -------------------------------------------------------------------------
+    // 09. VARSO & PALACE ART-DECO SPIRE (Warszawa-inspirerad skrapa med spira)
+    // -------------------------------------------------------------------------
+    function buildHighrise09_ArtDecoSpire(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('stone-classic', 12, 26, 109);
+      const stoneGlassMat = ArchHelpers.makeMasonryMaterial(fac, 0xf5f0e6, 0.62);
+      const stoneTrim = new THREE.MeshStandardMaterial({ color: 0xe7dec8, roughness: 0.68 });
+      const goldTrim = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.75 });
+
+      // Stegad Art-Deco-volym: podium -> huvudtorn -> 3 indragna krön -> spira
+      const tiers = [
+        { w: 8.4, d: 8.4, y0: 0,    h: 5.5 },
+        { w: 6.6, d: 6.6, y0: 5.5,  h: 22.0 },
+        { w: 5.0, d: 5.0, y0: 27.5, h: 5.5 },
+        { w: 3.4, d: 3.4, y0: 33.0, h: 4.0 },
+        { w: 2.0, d: 2.0, y0: 37.0, h: 2.6 }
+      ];
+
+      for (const t of tiers) {
+        const block = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.h, t.d), stoneGlassMat);
+        block.position.y = t.y0 + t.h * 0.5;
+        g.add(block);
+
+        const cornice = new THREE.Mesh(new THREE.BoxGeometry(t.w + 0.35, 0.35, t.d + 0.35), stoneTrim);
+        cornice.position.y = t.y0 + t.h;
+        g.add(cornice);
+
+        // Hörnpilastrar med guldspets
+        for (const sx of [-1, 1]) {
+          for (const sz of [-1, 1]) {
+            const pil = new THREE.Mesh(new THREE.BoxGeometry(0.32, t.h + 0.5, 0.32), stoneTrim);
+            pil.position.set(sx * (t.w * 0.5), t.y0 + t.h * 0.5 + 0.25, sz * (t.d * 0.5));
+            const finial = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.65, 4), goldTrim);
+            finial.position.set(sx * (t.w * 0.5), t.y0 + t.h + 0.8, sz * (t.d * 0.5));
+            g.add(pil, finial);
+          }
+        }
+      }
+
+      // Hög Art-Deco-spira
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.75, 8.2, 8), goldTrim);
+      spire.position.y = 39.6 + 4.1;
+      g.add(spire);
+      ArchHelpers.addAviationBeacon(g, 0, 47.8, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.8, 8.8, 49.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. KARLATORNET NORDIC TWIST (Göteborg/Stockholm-inspirerad vriden skrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise10_NordicTwist(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 12, 30, 110);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xe0f2fe, 0.94, 0.68);
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.38, metalness: 0.68 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 });
+
+      ArchHelpers.addLobbyEntrance(g, 6.6, 6.6, 2.8, darkMat, glassMat);
+
+      // Nedre raka sektion (y = 0..23)
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(5.6, 23, 5.6), glassMat);
+      lower.position.y = 11.5;
+      g.add(lower);
+
+      // Dramatisk vridningszon i mitten (6 skivor som vrider sig 45 grader)
+      for (let i = 0; i < 6; i++) {
+        const y = 23 + i * 0.9 + 0.45;
+        const rot = ((i + 1) / 6) * (Math.PI * 0.25);
+        const slice = new THREE.Mesh(new THREE.BoxGeometry(5.55, 0.88, 5.55), glassMat);
+        slice.position.y = y;
+        slice.rotation.y = rot;
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(5.68, 0.12, 5.68), bronzeMat);
+        trim.position.y = y + 0.44;
+        trim.rotation.y = rot;
+        g.add(slice, trim);
+      }
+
+      // Övre roterade sektion (y = 28.4..43.5)
+      const upper = new THREE.Mesh(new THREE.BoxGeometry(5.5, 15.1, 5.5), glassMat);
+      upper.position.y = 28.4 + 7.55;
+      upper.rotation.y = Math.PI * 0.25;
+      g.add(upper);
+
+      // Krön & takkran (BMU)
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(5.7, 1.1, 5.7), darkMat);
+      crown.position.y = 43.5;
+      crown.rotation.y = Math.PI * 0.25;
+      g.add(crown);
+
+      ArchHelpers.addBMUCrane(g, 0, 44.05, 0, 2.5, bronzeMat);
+      ArchHelpers.addAviationBeacon(g, 0, 45.6, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 7.8, 7.8, 46.8);
+    }
+
+    // -------------------------------------------------------------------------
+    // 11. BOSPHORUS DIAMOND DIAGRID TOWER (Istanbul-inspirerad kontorsskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise11_BosphorusDiamond(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-gold', 12, 28, 111);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xfde68a, 0.93, 0.70);
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.36, metalness: 0.72 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.32, metalness: 0.78 });
+
+      // 4 staplade 8-kantiga diamantmoduler åtskilda av tunga bältesfackverk
+      const totalH = 38;
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.3, totalH, 8), glassMat);
+      body.position.y = totalH * 0.5;
+      g.add(body);
+
+      for (let lvl = 0; lvl <= 4; lvl++) {
+        const y = lvl * 9.5;
+        const r = 4.35 - lvl * 0.17;
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.65, 8), steelMat);
+        belt.position.y = Math.max(0.35, y);
+        g.add(belt);
+      }
+
+      // Utkragande VIP Sky-Lounge glasbox på y = 27
+      const skyBox = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 3.6), glassMat);
+      skyBox.position.set(0, 27, 3.4);
+      const skyFrame = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 3.8), goldMat);
+      skyFrame.position.set(0, 27, 3.35);
+      skyFrame.scale.set(1.02, 0.18, 1.02);
+      g.add(skyBox, skyFrame);
+
+      // Facetterad diamantkrona & helikopterplatta
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(3.65, 4.4, 8), glassMat);
+      crown.position.y = totalH + 2.2;
+      g.add(crown);
+      ArchHelpers.addAviationBeacon(g, 0, totalH + 4.4, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.8, 9.6, totalH + 5.6);
+    }
+
+    // -------------------------------------------------------------------------
+    // 12. DC WAVE MONOLITH (Wien-inspirerad vågig glasmonolit)
+    // -------------------------------------------------------------------------
+    function buildHighrise12_WaveMonolith(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-dark', 14, 30, 112);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0x1e293b, 0.95, 0.72);
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.75 });
+
+      // Utkragande stålportal vid entrén
+      const portal = new THREE.Mesh(new THREE.BoxGeometry(8.4, 3.4, 5.2), silverMat);
+      portal.position.set(0, 1.7, 0.4);
+      g.add(portal);
+
+      // 26 våningsplan där framfasaden böljar i en sinusvåg
+      const floors = 26;
+      const totalH = 38;
+      const fh = totalH / floors;
+      for (let i = 0; i < floors; i++) {
+        const t = i / (floors - 1);
+        const y = 3.0 + i * fh + fh * 0.5;
+        const waveZ = Math.sin(t * Math.PI * 2.5) * 0.75;
+
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(7.6, fh * 0.94, 3.4), glassMat);
+        plate.position.set(0, y, waveZ * 0.5);
+        g.add(plate);
+
+        const mullion = new THREE.Mesh(new THREE.BoxGeometry(7.72, 0.1, 3.52), silverMat);
+        mullion.position.set(0, y + fh * 0.46, waveZ * 0.5);
+        g.add(mullion);
+      }
+
+      // Vertikal takfena
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(7.6, 2.2, 0.35), silverMat);
+      fin.position.set(0, 42.1, -1.2);
+      g.add(fin);
+      ArchHelpers.addAviationBeacon(g, 3.4, 43.2, -1.2, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.6, 5.6, 44.4);
+    }
+
+    // -------------------------------------------------------------------------
+    // 13. TORRE CAJA PORTAL ARCH (Madrid-inspirerad portal-skyskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise13_PortalArch(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 10, 26, 113);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0x93c5fd, 0.93, 0.68);
+      const travertineMat = new THREE.MeshStandardMaterial({ color: 0xe7e5e4, roughness: 0.62, metalness: 0.12 });
+      const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.75 });
+
+      const towerH = 42;
+      // Två massiva yttre sten- och stålmegapelare på vänster och höger sida
+      for (const sx of [-3.3, 3.3]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(1.7, towerH, 4.4), travertineMat);
+        leg.position.set(sx, towerH * 0.5, 0);
+        g.add(leg);
+
+        const spine = new THREE.Mesh(new THREE.BoxGeometry(0.45, towerH, 4.6), darkSteel);
+        spine.position.set(sx + (sx > 0 ? 0.7 : -0.7), towerH * 0.5, 0);
+        g.add(spine);
+      }
+
+      // Övre portalbalk som spänner mellan megapelarna
+      const topArch = new THREE.Mesh(new THREE.BoxGeometry(8.4, 2.4, 4.5), travertineMat);
+      topArch.position.set(0, towerH - 1.2, 0);
+      g.add(topArch);
+
+      // Tre hängande kontorsvolymer i glas med öppna fackverksplan emellan
+      const blocks = [
+        { y0: 3.5,  h: 10.5 },
+        { y0: 15.8, h: 10.5 },
+        { y0: 28.0, h: 10.2 }
+      ];
+      for (const b of blocks) {
+        const box = new THREE.Mesh(new THREE.BoxGeometry(4.9, b.h, 3.9), glassMat);
+        box.position.set(0, b.y0 + b.h * 0.5, 0);
+        g.add(box);
+
+        // Bärande fackverksbalk under varje upphängd volym
+        const truss = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.85, 4.1), darkSteel);
+        truss.position.set(0, b.y0 - 0.4, 0);
+        g.add(truss);
+      }
+
+      ArchHelpers.addAviationBeacon(g, 3.3, towerH, 0, ctx.beacons);
+      return ArchHelpers.finalizeBuilding(g, 8.6, 4.8, towerH + 1.2);
+    }
+
+    // -------------------------------------------------------------------------
+    // 14. DE ROTTERDAM CANTILEVERED TRIO (Rotterdam/Amsterdam-inspirerad skrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise14_CantileverTrio(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 10, 26, 114);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xcbd5e1, 0.94, 0.68);
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.65 });
+      const lightFrame = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.5 });
+
+      // Gemensamt 3-vånings podium
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(10.6, 3.2, 6.6), glassMat);
+      plinth.position.y = 1.6;
+      const plinthCap = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.35, 6.8), lightFrame);
+      plinthCap.position.y = 3.3;
+      g.add(plinth, plinthCap);
+
+      // Tre skivor som skiftar horisontellt vid halva höjden (dramatisk utkragning)
+      const cols = [
+        { x: -3.4, zLow: -0.4, zHigh: 0.65, h: 34 },
+        { x: 0.0,  zLow: 0.55, zHigh: -0.55, h: 36 },
+        { x: 3.4,  zLow: -0.35, zHigh: 0.6, h: 33 }
+      ];
+
+      for (const c of cols) {
+        const midY = c.h * 0.52;
+        const lowH = midY - 3.3;
+        const highH = c.h - midY;
+
+        const lowBlock = new THREE.Mesh(new THREE.BoxGeometry(3.0, lowH, 4.8), glassMat);
+        lowBlock.position.set(c.x, 3.3 + lowH * 0.5, c.zLow);
+        const lowFrame = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.35, 4.92), lightFrame);
+        lowFrame.position.set(c.x, midY, c.zLow);
+
+        const highBlock = new THREE.Mesh(new THREE.BoxGeometry(3.0, highH, 4.8), glassMat);
+        highBlock.position.set(c.x, midY + highH * 0.5, c.zHigh);
+        const topFrame = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.45, 4.92), steelMat);
+        topFrame.position.set(c.x, c.h + 0.2, c.zHigh);
+
+        g.add(lowBlock, lowFrame, highBlock, topFrame);
+      }
+
+      ArchHelpers.addHelipad(g, 0, 36.4, -0.55, 1.6, steelMat);
+      ArchHelpers.addAviationBeacon(g, 3.4, 33.4, 0.6, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 10.8, 6.8, 37.6);
+    }
+
+    // -------------------------------------------------------------------------
+    // 15. SKY GARDEN FLARED TOWER (London-inspirerad utsvängd toppskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise15_SkyGardenFlared(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 12, 24, 115);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xdbeafe, 0.92, 0.65);
+      const louverMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, metalness: 0.6 });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45 });
+
+      ArchHelpers.addLobbyEntrance(g, 5.8, 5.2, 2.8, darkMat, glassMat);
+
+      // 18 våningar som vidgas uppåt (karakteristisk "Walkie-Talkie"-profil)
+      const levels = 18;
+      const bodyH = 31;
+      const lh = bodyH / levels;
+      for (let i = 0; i < levels; i++) {
+        const t = i / (levels - 1);
+        const y = 2.6 + i * lh + lh * 0.5;
+        const w = 5.2 + Math.pow(t, 1.35) * 2.4;
+        const d = 4.6 + Math.pow(t, 1.35) * 1.8;
+
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(w, lh * 0.94, d), glassMat);
+        floor.position.y = y;
+        g.add(floor);
+
+        // Solavskärmningslameller
+        const louver = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.11, d + 0.24), louverMat);
+        louver.position.y = y + lh * 0.45;
+        g.add(louver);
+      }
+
+      // Välvt glashus (Sky Garden) överst på taket
+      const topY = 2.6 + bodyH;
+      const gardenDome = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.1, 3.1, 7.6, 16, 1, false, 0, Math.PI),
+        glassMat
+      );
+      gardenDome.rotation.z = Math.PI * 0.5;
+      gardenDome.position.y = topY;
+      g.add(gardenDome);
+
+      for (let gx = -2.4; gx <= 2.4; gx += 1.2) {
+        ArchHelpers.addFoliageCluster(g, gx, topY + 0.2, 0, 1.0, Math.abs(Math.round(gx)) + 1);
+      }
+      ArchHelpers.addAviationBeacon(g, 3.2, topY + 2.8, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.0, 6.8, topY + 4.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // 16. LAKHTA STAR-SPIRE TOWER (S:t Petersburg-inspirerad 5-vingad nålskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise16_LakhtaStarSpire(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 10, 32, 116);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xbae6fd, 0.93, 0.7);
+      const silverRib = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.78 });
+
+      // 24 staplade 5-uddiga stjärnsektioner som smalnar av och vrider sig 90 grader
+      const layers = 24;
+      const totalH = 48;
+      const lh = totalH / layers;
+      for (let i = 0; i < layers; i++) {
+        const t = i / (layers - 1);
+        const y = i * lh + lh * 0.5;
+        const scale = Math.pow(1 - t * 0.92, 0.85);
+        const rot = t * (Math.PI * 0.5);
+
+        const star = new THREE.Group();
+        star.position.y = y;
+        star.rotation.y = rot;
+
+        for (let arm = 0; arm < 5; arm++) {
+          const a = (arm / 5) * Math.PI * 2;
+          const armLen = 4.6 * scale + 0.15;
+          const armW = 1.65 * scale + 0.08;
+          const wing = new THREE.Mesh(new THREE.BoxGeometry(armW, lh * 0.97, armLen), glassMat);
+          wing.position.set(Math.sin(a) * (armLen * 0.45), 0, Math.cos(a) * (armLen * 0.45));
+          wing.rotation.y = a;
+          star.add(wing);
+        }
+
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(2.2 * scale + 0.12, 2.3 * scale + 0.12, lh, 10), silverRib);
+        star.add(core);
+
+        g.add(star);
+      }
+
+      // Spetsig silvernål i toppen
+      const needle = new THREE.Mesh(new THREE.ConeGeometry(0.35, 3.6, 10), silverRib);
+      needle.position.y = totalH + 1.8;
+      g.add(needle);
+      ArchHelpers.addAviationBeacon(g, 0, totalH + 3.6, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 9.2, 9.2, totalH + 4.8);
+    }
+
+    // -------------------------------------------------------------------------
+    // 17. MESSETURM GRANITE OBELISK (Frankfurt-inspirerad obeliskskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise17_GraniteObelisk(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('terracotta', 12, 28, 117);
+      const graniteMat = ArchHelpers.makeMasonryMaterial(fac, 0xd97757, 0.62);
+      const redStone = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.65 });
+      const glassCrown = new THREE.MeshPhysicalMaterial({
+        color: 0x38bdf8,
+        roughness: 0.08,
+        metalness: 0.25,
+        clearcoat: 1.0,
+        envMap: ctx.envMap,
+        envMapIntensity: 2.2
+      });
+
+      // Huvudtorn i röd granit med indragna hörn
+      const shaftH = 31;
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(6.4, shaftH, 6.4), graniteMat);
+      shaft.position.y = shaftH * 0.5;
+      g.add(shaft);
+
+      // Granitpilastrar i hörnen
+      for (const sx of [-3.1, 3.1]) {
+        for (const sz of [-3.1, 3.1]) {
+          const pil = new THREE.Mesh(new THREE.BoxGeometry(0.55, shaftH + 0.5, 0.55), redStone);
+          pil.position.set(sx, (shaftH + 0.5) * 0.5, sz);
+          g.add(pil);
+        }
+      }
+
+      // Oktogonal övergångstrumma
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.5, 3.2, 8), redStone);
+      drum.position.y = shaftH + 1.6;
+      g.add(drum);
+
+      // Pyramidformad obeliskspets i glas och stål
+      const pyramid = new THREE.Mesh(new THREE.ConeGeometry(3.25, 7.6, 4), glassCrown);
+      pyramid.position.y = shaftH + 3.2 + 3.8;
+      pyramid.rotation.y = Math.PI * 0.25;
+      g.add(pyramid);
+
+      ArchHelpers.addAviationBeacon(g, 0, shaftH + 10.8, 0, ctx.beacons);
+      return ArchHelpers.finalizeBuilding(g, 6.8, 6.8, shaftH + 12.0);
+    }
+
+    // -------------------------------------------------------------------------
+    // 18. ZÜRICH OUTRIGGER TWIN-CORE HQ (Zürich/Frankfurt-inspirerad fackverksskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise18_OutriggerHQ(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 12, 26, 118);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xe0f2fe, 0.94, 0.68);
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.34, metalness: 0.72 });
+      const darkSteel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.7 });
+
+      const h = 36;
+      // Två externa hisskärnor på gavlarna
+      for (const sx of [-3.4, 3.4]) {
+        const core = new THREE.Mesh(new THREE.BoxGeometry(1.5, h + 1.4, 4.6), steelMat);
+        core.position.set(sx, (h + 1.4) * 0.5, 0);
+        g.add(core);
+      }
+
+      // Upphängd glaskropp i mitten
+      const centerBody = new THREE.Mesh(new THREE.BoxGeometry(5.3, h - 2.4, 4.2), glassMat);
+      centerBody.position.set(0, 2.4 + (h - 2.4) * 0.5, 0);
+      g.add(centerBody);
+
+      // Två dubbla utriggar-fackverksplan (y = 14 och y = 26)
+      for (const ty of [14, 26]) {
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(8.6, 1.4, 4.8), darkSteel);
+        belt.position.set(0, ty, 0);
+        g.add(belt);
+      }
+
+      ArchHelpers.addHelipad(g, 0, h, 0, 1.85, darkSteel);
+      ArchHelpers.addRooftopHVAC(g, -3.4, h + 1.4, 0, 1.1, 2.4, steelMat, darkSteel);
+      ArchHelpers.addAviationBeacon(g, 3.4, h + 1.4, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 8.6, 5.0, h + 2.6);
+    }
+
+    // -------------------------------------------------------------------------
+    // 19. BARBICAN CONCRETE & LOGGIA TOWER (London/Berlin-inspirerad bostadsskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise19_LoggiaTower(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('concrete-mod', 10, 24, 119);
+      const concreteGlass = ArchHelpers.makeMasonryMaterial(fac, 0xe2e8f0, 0.65);
+      const concreteMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.78 });
+      const darkTrim = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 });
+
+      const h = 32;
+      const mainShaft = new THREE.Mesh(new THREE.BoxGeometry(5.8, h, 5.8), concreteGlass);
+      mainShaft.position.y = h * 0.5;
+      g.add(mainShaft);
+
+      // Utkragande burspråk & loggiabalkonger på alla fyra sidor
+      for (let y = 3; y < h - 1; y += 2.2) {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.24, 6.7), concreteMat);
+        slab.position.y = y;
+        g.add(slab);
+      }
+      for (let i = 0; i < 4; i++) {
+        const bay = new THREE.Mesh(new THREE.BoxGeometry(2.2, h - 2, 0.8), concreteGlass);
+        bay.position.set(0, (h - 2) * 0.5 + 1, 3.1);
+        const wrap = new THREE.Group();
+        wrap.rotation.y = (i * Math.PI) / 2;
+        wrap.add(bay);
+        g.add(wrap);
+      }
+
+      // Takpaviljong & vattentorn
+      const penthouse = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.4, 4.2), concreteMat);
+      penthouse.position.y = h + 1.2;
+      g.add(penthouse);
+      ArchHelpers.addRooftopHVAC(g, 0, h + 2.4, 0, 2.2, 2.2, concreteMat, darkTrim);
+      ArchHelpers.addAviationBeacon(g, 2.0, h + 2.4, 2.0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 7.0, 7.0, h + 3.6);
+    }
+
+    // -------------------------------------------------------------------------
+    // 20. EURO-GATE TWIN ARCH SKYSCRAPER (Pan-Europeisk signaturskrapa)
+    // -------------------------------------------------------------------------
+    function buildHighrise20_EuroGateArch(ctx = {}) {
+      const g = new THREE.Group();
+      const fac = HighriseTextures.createFacadeSet('curtain-blue', 12, 30, 120);
+      const glassMat = ArchHelpers.makeGlassMaterial(fac, ctx.envMap, 0xbae6fd, 0.94, 0.72);
+      const silverMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3, metalness: 0.68 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.32, metalness: 0.75 });
+
+      // Monumental pelarhall / podium som spänner över hela basen
+      const podium = new THREE.Mesh(new THREE.BoxGeometry(11.6, 3.2, 5.4), silverMat);
+      podium.position.y = 1.6;
+      const archCut = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 5.6), glassMat);
+      archCut.position.y = 1.3;
+      g.add(podium, archCut);
+
+      // Två stegade tvillingtorn på var sin sida om porten
+      for (const sx of [-3.5, 3.5]) {
+        const lower = new THREE.Mesh(new THREE.BoxGeometry(4.2, 28, 4.6), glassMat);
+        lower.position.set(sx, 14, 0);
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(3.4, 14, 4.0), glassMat);
+        upper.position.set(sx, 28 + 7, 0);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.6, 4.2), silverMat);
+        cap.position.set(sx, 42.3, 0);
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.28, 4.2, 8), goldMat);
+        spire.position.set(sx, 44.6, 0);
+        g.add(lower, upper, cap, spire);
+      }
+
+      // Högt belägen inglasad sky-bridge med utsiktsgalleri (y = 25..29.5)
+      const bridgeGlass = new THREE.Mesh(new THREE.BoxGeometry(4.2, 3.8, 4.2), glassMat);
+      bridgeGlass.position.set(0, 27.2, 0);
+      const bridgeDeck = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.55, 4.5), silverMat);
+      bridgeDeck.position.set(0, 25.1, 0);
+      const bridgeRoof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.55, 4.5), goldMat);
+      bridgeRoof.position.set(0, 29.3, 0);
+      g.add(bridgeGlass, bridgeDeck, bridgeRoof);
+
+      ArchHelpers.addAviationBeacon(g, -3.5, 46.7, 0, ctx.beacons);
+      ArchHelpers.addAviationBeacon(g, 3.5, 46.7, 0, ctx.beacons);
+
+      return ArchHelpers.finalizeBuilding(g, 11.6, 5.6, 47.9);
+    }
+
+    /**
+     * =========================================================================
+     * DEL 4: KATALOG ÖVER SAMTLIGA 20 HÖGHUS (INTERN KATALOG)
+     * =========================================================================
+     */
+    const HIGHRISE_CATALOG = [
+      { id: '01-shard',      name: '01 · The Shard Crystalline Spire',   city: 'London-stil',       h: 47.5, desc: 'Facetterad glaspyramid med 8 överlappande glasskärvor, öppen stålfackverkskrona och flyghinderljus.', build: buildHighrise01_ShardSpire },
+      { id: '02-torso',      name: '02 · Turning Torso Helix',         city: 'Malmö/Stockholm',   h: 41.2, desc: '9 vridna femkantiga kuber med 90° total rotation, extern vit stålryggrad och takheliplatta.', build: buildHighrise02_TurningTorso },
+      { id: '03-trisky',     name: '03 · Main Tri-Skygarden Tower',    city: 'Frankfurt-stil',    h: 50.7, desc: 'Triangulär skyskrapa med tre hörnkärnor, 4 spiralformade sky-gardens och hög fackverksspira.', build: buildHighrise03_TriSkygarden },
+      { id: '04-tourfirst',  name: '04 · Tour First Winged Tower',     city: 'Paris La Défense',  h: 46.2, desc: 'Asymmetrisk skyskrapa med tre vinklade glasvingar, vertikala aluminiumfenor och dubbla master.', build: buildHighrise04_TourFirstWing },
+      { id: '05-federation', name: '05 · Federation Twin-Sail Complex',city: 'Moskva City',       h: 49.7, desc: 'Två kurvade torn på gemensamt podium förenade av en dubbeldäckad skybridge och panoramaspira.', build: buildHighrise05_FederationTwin },
+      { id: '06-flame',      name: '06 · Caspian Flame Tower',         city: 'Baku-stil',         h: 44.2, desc: 'Svängd flamformad silhuett med koboltblå glasfasad, guldlysande ribbor och terrasserat podium.', build: buildHighrise06_FlameTower },
+      { id: '07-bosco',      name: '07 · Bosco Verticale Green Tower', city: 'Milano-stil',       h: 34.0, desc: 'Förskjutna utkragande betongbalkonger med över 90 lummiga 3D-träd och solcellspergola på taket.', build: buildHighrise07_BoscoVerticale },
+      { id: '08-diagrid',    name: '08 · Gherkin Diagrid Bullet',      city: 'London/Barcelona',  h: 38.5, desc: 'Aerodynamisk cigarrprofil med 3D-ståldiagrid, arkadpelare vid entrén och mörk glaskupol.', build: buildHighrise08_DiagridBullet },
+      { id: '09-artdeco',    name: '09 · Varso & Palace Art-Deco',     city: 'Warszawa-stil',     h: 49.0, desc: 'Klassiska kalkstensindragningar, hörnpilastrar med guldspiror och hög Art-Deco-nålspira.', build: buildHighrise09_ArtDecoSpire },
+      { id: '10-nordic',     name: '10 · Karlatornet Nordic Twist',    city: 'Göteborg/Stockholm',h: 46.8, desc: 'Slankt torn som vrider sig 45° genom en dramatisk midjesektion med bronslister och BMU-kran.', build: buildHighrise10_NordicTwist },
+      { id: '11-diamond',    name: '11 · Bosphorus Diamond Tower',     city: 'Istanbul-stil',     h: 43.6, desc: 'Åttakantigt diamanttorn med tunga bältesfackverk, utskjutande VIP sky-lounge och pyramidkrona.', build: buildHighrise11_BosphorusDiamond },
+      { id: '12-wavemono',   name: '12 · DC Wave Monolith',            city: 'Wien-stil',         h: 44.4, desc: 'Mörk obsidianglasmonolit med tre raka fasader och en dramatiskt böljande vågfasad framtill.', build: buildHighrise12_WaveMonolith },
+      { id: '13-portal',     name: '13 · Torre Caja Portal Arch',      city: 'Madrid-stil',       h: 43.2, desc: 'Två gigantiska yttre stenpelare som bär upp tre fristående glaskontorsvolymer med fackverk.', build: buildHighrise13_PortalArch },
+      { id: '14-rotterdam',  name: '14 · De Rotterdam Cantilever Trio',city: 'Rotterdam/Amsterdam',h: 37.6, desc: 'Tre sammanbundna glastorn med kraftiga horisontella förskjutningar på halva höjden och heliplatta.', build: buildHighrise14_CantileverTrio },
+      { id: '15-skygarden',  name: '15 · Sky Garden Flared Tower',     city: 'London-stil',       h: 37.6, desc: 'Utsvängd silhuett som breddas uppåt med horisontella solavskärmningar och välvd takträdgård.', build: buildHighrise15_SkyGardenFlared },
+      { id: '16-lakhta',     name: '16 · Lakhta Star-Spire Tower',     city: 'S:t Petersburg',    h: 52.8, desc: 'Femuddig stjärnplan som vrider sig 90° och smalnar av till en 52,8 enheter hög silvernål.', build: buildHighrise16_LakhtaStarSpire },
+      { id: '17-obelisk',    name: '17 · Messeturm Granite Obelisk',   city: 'Frankfurt-stil',    h: 43.0, desc: 'Röd granitskrapa med oktogonal övergångstrumma och brant glas- och stålpyramid i toppen.', build: buildHighrise17_GraniteObelisk },
+      { id: '18-outrigger',  name: '18 · Zürich Outrigger Twin-Core',  city: 'Zürich/Frankfurt',  h: 38.6, desc: 'Externa stålhisskärnor på gavlarna, upphängd glaskropp, dubbla fackverksband och heliplatta.', build: buildHighrise18_OutriggerHQ },
+      { id: '19-loggia',     name: '19 · Barbican Concrete & Loggia',  city: 'London/Berlin',     h: 35.6, desc: 'Arkitektoniskt betonghöghus med utskjutande burspråk, djupa loggiabalkonger och takpaviljong.', build: buildHighrise19_LoggiaTower },
+      { id: '20-eurogate',   name: '20 · Euro-Gate Twin Arch Tower',   city: 'Pan-Europeisk',     h: 47.9, desc: 'Tvillingtorn över en monumental entréport, förenade på hög höjd av en inglasad sky-arch-bro.', build: buildHighrise20_EuroGateArch }
+    ];
+
+    
+    // Var höghus placeras i sin stad (nycklarna måste matcha EUROPE_DATA.cities).
+    const HIGHRISE_PLACEMENTS = {
+      'London': ['01-shard', '15-skygarden'],
+      'Stockholm': ['02-torso'],
+      'Frankfurt / Rhen': ['03-trisky', '17-obelisk'],
+      'Paris': ['04-tourfirst'],
+      'Moskva': ['05-federation'],
+      'Baku': ['06-flame'],
+      'Milano': ['07-bosco'],
+      'Barcelona': ['08-diagrid'],
+      'Warszawa': ['09-artdeco'],
+      'Oslo': ['10-nordic'],
+      'Istanbul': ['11-diamond'],
+      'Wien': ['12-wavemono'],
+      'Madrid': ['13-portal'],
+      'Amsterdam': ['14-rotterdam'],
+      'Sankt Petersburg': ['16-lakhta'],
+      'Zürich': ['18-outrigger'],
+      'Berlin': ['19-loggia'],
+      'Aten': ['20-eurogate']
+    };
+
+    /**
+     * =========================================================================
      * MODUL 4: AIRPORT_BUILDER — BYGGER ALLA DETALJERADE FLYGPLATSER
      * =========================================================================
      */
@@ -8695,12 +10172,58 @@ const LEMD_TAXI_EDGES = [
         this.geography = geography;
         this.cityMats = null;
         this.landmarkBeacons = [];
+        this.highriseBeacons = [];
+        this.highriseMats = [];
+        this.highriseClearances = [];
       }
 
       buildAll() {
+        this.buildHighrises();
         this.buildCities();
         this.buildLandmarks();
         this.buildForests();
+      }
+
+      // Placerar de 20 portereda höghusen i sina städer (MODUL 3.6).
+      // Kör före buildCities så att vanliga stadshus håller sig borta från tomten.
+      buildHighrises() {
+        const envMap = HighriseTextures.createStudioEnvMap('golden');
+        for (const city of EUROPE_DATA.cities) {
+          const ids = HIGHRISE_PLACEMENTS[city.name];
+          if (!ids) continue;
+          ids.forEach((hid, i) => {
+            const item = HIGHRISE_CATALOG.find(c => c.id === hid);
+            if (!item) return;
+            const s = city.heightScale * 0.5;
+            const ang = i * 2.4 + 0.8 + city.x * 0.001;
+            const dist = city.radius * (0.52 + 0.1 * (i % 2));
+            let x = city.x + Math.cos(ang) * dist, z = city.z + Math.sin(ang) * dist;
+            let ok = !this.geography.inRunwayProtection(x, z, 45) && this.geography.getHeight(x, z) > 1.5;
+            for (let rad = 12; rad <= 300 && !ok; rad += 12) {
+              for (let a = 0; a < Math.PI * 2 && !ok; a += Math.PI / 10) {
+                const nx = city.x + Math.cos(ang + a) * (dist + rad), nz = city.z + Math.sin(ang + a) * (dist + rad);
+                if (!this.geography.inRunwayProtection(nx, nz, 45) && this.geography.getHeight(nx, nz) > 1.5) { x = nx; z = nz; ok = true; }
+              }
+            }
+            if (!ok) return;
+            const groundH = Math.max(1.5, this.geography.getHeight(x, z));
+            const group = item.build({ envMap, beacons: this.highriseBeacons });
+            group.position.set(x, groundH, z);
+            group.rotation.y = ang + Math.PI;
+            group.scale.setScalar(s);
+            this.scene.add(group);
+            const col = group.userData.collider;
+            BUILDINGS.push({
+              x: x * K, z: z * K, hw: col.w * s * K / 2, hd: col.d * s * K / 2, h: col.h * s * K,
+              base: groundH * K, rot: group.rotation.y, cls: 0, idx: -1, alive: true,
+              rad: Math.hypot(col.w, col.d) * s * K / 2, col: 0xcbd5e1, roof: null, static: true
+            });
+            this.highriseClearances.push({ x, z, r: Math.max(col.w, col.d) * s * 0.75 + 1.2 });
+            group.traverse(o => {
+              if (o.isMesh && o.material && o.material.userData && o.material.userData.nightEmissive !== undefined && !this.highriseMats.includes(o.material)) this.highriseMats.push(o.material);
+            });
+          });
+        }
       }
 
       buildLandmarks() {
@@ -10050,6 +11573,7 @@ const LEMD_TAXI_EDGES = [
       };
       const addBuilding = (cls, x, z, w, d, h, rot, roof, col) => {
         if (geo.inRunwayProtection(x, z, Math.max(w, d))) return;
+        for (const hc of this.highriseClearances) if (Math.hypot(x - hc.x, z - hc.z) < hc.r) return;
         const base = minH(x, z, Math.max(w, d) * .5) - .15;
         if (base < 1) return;
         dummy.position.set(x, base + h / 2, z); dummy.rotation.set(0, rot, 0); dummy.scale.set(w, h, d); dummy.updateMatrix();
@@ -10141,6 +11665,10 @@ const LEMD_TAXI_EDGES = [
         m.map = night ? m.userData.night : m.userData.day;
         m.emissive = new THREE.Color(night ? 0xfbbf24 : 0); m.emissiveMap = night ? m.userData.night : null; m.emissiveIntensity = night ? .7 : 0; m.needsUpdate = true;
       });
+      (this.highriseMats || []).forEach(m => {
+        m.emissiveIntensity = night ? m.userData.nightEmissive : m.userData.dayEmissive;
+      });
+      (this.highriseBeacons || []).forEach(b => { b.material.color.setHex(night ? 0xff2a2a : 0x991b1b); });
     };
 
     const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
