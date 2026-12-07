@@ -371,6 +371,7 @@
     <button id="btn2" onclick="selectAircraft(2)">2 · Cessna 172S</button>
     <button id="btn3" onclick="selectAircraft(3)">3 · Boeing 737-800</button>
     <button id="btn4" onclick="selectAircraft(4)">4 · F/A-18 Super Hornet (belöning)</button>
+    <button id="btn5" onclick="selectAircraft(5)">5 · B-2 Spirit (belöning)</button>
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="style-std" onclick="setStyle('std')" title="Stil (K)">Klassisk</button>
     <button id="style-hangar" onclick="setStyle('hangar')" title="Stil (K)">Gripen E Splinter</button>
@@ -13461,6 +13462,1251 @@ const ArchHelpers = {
     }
 
     // ============================================================================
+    // MODUL 4B: NORTHROP B-2 SPIRIT (BELÖNINGSPLAN FÖR PARIS CDG-ÄGARE)
+    // Portad från fristående modell-visare: loftad flygande vinge med 33,3° svep,
+    // dubbel-W sågtandsbakkant, roterande vapenrum och 4-hjuliga boggier.
+    // ============================================================================
+
+  function buildNorthropB2Spirit(options = {}) {
+    const cfg = Object.assign(
+      {
+        scale: 1.0,
+        gearDown: false,
+        bayOpen: false
+      },
+      options
+    );
+
+    const root = new THREE.Group();
+    root.name = 'NorthropB2Spirit';
+    root.scale.setScalar(cfg.scale);
+
+    // --------------------------------------------------------------------------
+    // 1. EXAKT PLANFORM & AERODYNAMISK PROFIL (33.3° SVEPT SÅGTANDSVINGE)
+    // --------------------------------------------------------------------------
+    // Planform-nyckelpunkter för höger halva (x >= 0), speglas symmetriskt för babord
+    // Framkant: rundad nos vid (0, -4.05) -> vingspets framkant (10.0, +2.48)
+    // Vingspets: (10.0, +2.48) -> (10.0, +3.68)
+    // Bakkant (4-hackig dubbel-W sågtand parallell med ±33.3°):
+    //   (10.0, 3.68) -> yttre hack (6.85, 1.61) -> mittspets (4.25, 3.32)
+    //   -> inre hack (1.80, 1.71) -> central bäversvans (0.0, 2.89) + mittstinger (0.0, 3.12)
+    function getLeadingEdgeZ(absX) {
+      const x = Math.min(10.0, Math.max(0.0, absX));
+      // Mjuk stealth-nosradie de innersta 0.55 enheterna, därefter exakt 33.3° (tan = 0.6569)
+      const noseBlend = 0.55;
+      const slope = 0.6569; // (2.48 - (-4.05 + 0.039)) / 10.0
+      if (x < noseBlend) {
+        const t = x / noseBlend;
+        // C2-kontinuerlig övergång från rundad nosspets (-4.05) till 33.3° rak framkant
+        const zStart = -4.05;
+        const zEnd = -4.05 + noseBlend * slope * 0.52;
+        const dzEnd = slope;
+        const h10 = t * t * t - 2 * t * t + t;
+        const h01 = -2 * t * t * t + 3 * t * t;
+        const h11 = t * t * t - t * t;
+        return zStart + (zEnd - zStart) * h01 + noseBlend * dzEnd * h11;
+      }
+      const zAtBlend = -4.05 + noseBlend * slope * 0.52;
+      return zAtBlend + (x - noseBlend) * slope;
+    }
+
+    function getTrailingEdgeZ(absX) {
+      const x = Math.min(10.0, Math.max(0.0, absX));
+      // Bäversvansens centrala stinger (x: 0 -> 0.24)
+      if (x <= 0.24) {
+        const t = x / 0.24;
+        const smooth = t * t * (3 - 2 * t);
+        return 3.12 * (1 - smooth) + 2.89 * smooth;
+      }
+      // Segment 1: Central bäversvans (0.24, 2.89) -> inre framåthack (1.80, 1.71)
+      if (x <= 1.80) {
+        const t = (x - 0.24) / (1.80 - 0.24);
+        return 2.89 + (1.71 - 2.89) * t;
+      }
+      // Segment 2: Inre hack (1.80, 1.71) -> mittvingens akterspets (4.25, 3.32)
+      if (x <= 4.25) {
+        const t = (x - 1.80) / (4.25 - 1.80);
+        return 1.71 + (3.32 - 1.71) * t;
+      }
+      // Segment 3: Mittspets (4.25, 3.32) -> yttre framåthack (6.85, 1.61)
+      if (x <= 6.85) {
+        const t = (x - 4.25) / (6.85 - 4.25);
+        return 3.32 + (1.61 - 3.32) * t;
+      }
+      // Segment 4: Yttre hack (6.85, 1.61) -> vingspetsens bakre hörn (10.0, 3.68)
+      const t = (x - 6.85) / (10.0 - 6.85);
+      return 1.61 + (3.68 - 1.61) * t;
+    }
+
+    // Beräknar övre och undre skalyta (yUpper, yLower) för godtycklig punkt (x, z)
+    function sampleAirframeSurface(x, z) {
+      const absX = Math.abs(x);
+      const zLE = getLeadingEdgeZ(absX);
+      const zTE = getTrailingEdgeZ(absX);
+      const chord = Math.max(0.05, zTE - zLE);
+      const u = Math.min(1.0, Math.max(0.0, (z - zLE) / chord)); // 0 vid framkant, 1 vid bakkant
+
+      // Superkritisk reflex-vingprofil med skarp smyg-chine vid u = 0 och knivskarp bakkant vid u = 1
+      const leCurve = Math.pow(u, 0.56);
+      const teTaper = Math.pow(1.0 - u, 1.32);
+      const airfoilProfile = 2.65 * leCurve * teTaper;
+
+      // Tjockleksfördelning längs spännvidden (tjockare rot, tunnare mot vingspets + washout)
+      const spanNorm = absX / 10.0;
+      const baseThick = 0.44 * (1.0 - 0.62 * Math.pow(spanNorm, 0.85));
+      const reflexCamber = 0.035 * Math.sin(u * Math.PI) - 0.022 * Math.sin(u * Math.PI * 2.0);
+      const washout = -0.045 * Math.pow(spanNorm, 1.4) * u;
+
+      let yUpper = baseThick * airfoilProfile * 0.62 + reflexCamber + washout;
+      let yLower = -baseThick * airfoilProfile * 0.44 + reflexCamber * 0.6 + washout;
+
+      // Central lyftkroppspuckel (cockpitkrona y = +0.94 vid z = -1.95) & ryggås längs |x| < 1.32
+      if (absX < 1.45) {
+        const latBlend = Math.pow(Math.cos((absX / 1.45) * (Math.PI * 0.5)), 1.65);
+        // Longitudinell kurva från nos (z = -4.05) över cockpit (-1.95) ner mot bäversvans (+2.85)
+        let humpZ = 0.0;
+        if (z >= -4.05 && z <= 2.95) {
+          if (z < -1.95) {
+            const tz = (z - -4.05) / (-1.95 - -4.05);
+            humpZ = Math.pow(Math.sin(tz * Math.PI * 0.5), 1.35);
+          } else {
+            const tz = (z - -1.95) / (2.95 - -1.95);
+            humpZ = Math.pow(Math.cos(tz * Math.PI * 0.5), 1.45);
+          }
+        }
+        yUpper += 0.68 * latBlend * humpZ;
+      }
+
+      // Skulpterad bukkontur (ventral belly) för de dubbla roterande vapenrummen (|x| < 1.65, z: -1.6 -> +1.3)
+      if (absX < 1.75 && z > -2.3 && z < 1.9) {
+        const bellyX = Math.pow(Math.cos((absX / 1.75) * (Math.PI * 0.5)), 1.4);
+        const bellyZ = Math.sin(((z - -2.3) / (1.9 - -2.3)) * Math.PI);
+        yLower -= 0.24 * bellyX * Math.pow(Math.max(0, bellyZ), 1.2);
+      }
+
+      // Försänkta V-formade utblåstråg bakom motorgondolerna (|x|: 1.38 -> 2.52, z: +0.98 -> +2.18)
+      if (absX > 1.34 && absX < 2.56 && z > 0.92 && z < 2.25) {
+        const troughX = Math.sin(((absX - 1.34) / (2.56 - 1.34)) * Math.PI);
+        const troughZ = Math.sin(((z - 0.92) / (2.25 - 0.92)) * Math.PI);
+        yUpper -= 0.13 * Math.pow(troughX, 0.7) * Math.pow(troughZ, 0.8);
+      }
+
+      // Säkerställ att övre och undre yta möts exakt vid fram- och bakkant (knivskarp stealth-chine)
+      const edgePinch = Math.sin(u * Math.PI);
+      const midY = 0.5 * (yUpper + yLower);
+      const halfGap = Math.max(0.0, 0.5 * (yUpper - yLower)) * Math.pow(edgePinch, 0.22);
+
+      return {
+        yUpper: midY + halfGap,
+        yLower: midY - halfGap
+      };
+    }
+
+    // --------------------------------------------------------------------------
+    // 2. PROCEDURALA 2048x2048 PBR-TEXTURER (ALBEDO, ROUGHNESS, BUMP)
+    // --------------------------------------------------------------------------
+    function createB2Textures() {
+      const size = 2048;
+
+      // Albedo-canvas
+      const albedoCanvas = document.createElement('canvas');
+      albedoCanvas.width = size;
+      albedoCanvas.height = size;
+      const ctx = albedoCanvas.getContext('2d');
+
+      // Roughness-canvas
+      const roughCanvas = document.createElement('canvas');
+      roughCanvas.width = size;
+      roughCanvas.height = size;
+      const rCtx = roughCanvas.getContext('2d');
+
+      // Bump-canvas
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+
+      // Omvandla världs-(x, z) till UV-pixelkoordinater (x: [-10.2, 10.2], z: [-4.3, 4.0])
+      const toU = (x) => ((x + 10.2) / 20.4) * size;
+      const toV = (z) => ((z + 4.3) / 8.3) * size;
+
+      // 1. Basfärg: Autentisk mörk antracit/skiffergrå RAM-beläggning (#2b303a)
+      ctx.fillStyle = '#2b303a';
+      ctx.fillRect(0, 0, size, size);
+
+      // Bas-roughness (matt smygfärg ~0.78)
+      rCtx.fillStyle = 'rgb(200, 200, 200)';
+      rCtx.fillRect(0, 0, size, size);
+
+      // Bas-bump (neutral 128)
+      bCtx.fillStyle = 'rgb(128, 128, 128)';
+      bCtx.fillRect(0, 0, size, size);
+
+      // 2. Subtil komposit-paneleringsvariation i två nyanser (#2b303a & #333944)
+      const panelCols = 28;
+      const panelRows = 16;
+      for (let ix = 0; ix < panelCols; ix++) {
+        for (let iz = 0; iz < panelRows; iz++) {
+          const hash = Math.sin(ix * 12.9898 + iz * 78.233) * 43758.5453;
+          const frac = hash - Math.floor(hash);
+          const px = (ix / panelCols) * size;
+          const py = (iz / panelRows) * size;
+          const pw = size / panelCols;
+          const ph = size / panelRows;
+
+          ctx.fillStyle = frac > 0.52 ? 'rgba(54, 61, 74, 0.35)' : 'rgba(36, 41, 50, 0.35)';
+          ctx.fillRect(px, py, pw, ph);
+
+          rCtx.fillStyle = frac > 0.52 ? 'rgba(185, 185, 185, 0.4)' : 'rgba(212, 212, 212, 0.4)';
+          rCtx.fillRect(px, py, pw, ph);
+        }
+      }
+
+      // 3. Hjälpfunktion för RAM-tejp med sicksack-mönster (sawtooth RAM tape seams)
+      function drawRamSeam(points, widthPx = 11, zigzag = true) {
+        if (points.length < 2) return;
+        ctx.save();
+        rCtx.save();
+        bCtx.save();
+
+        ctx.strokeStyle = '#4b5362';
+        ctx.lineWidth = widthPx;
+        ctx.lineJoin = 'miter';
+        ctx.lineCap = 'butt';
+
+        rCtx.strokeStyle = 'rgb(148, 148, 148)'; // Något slätare RAM-tejp än komposithud
+        rCtx.lineWidth = widthPx;
+
+        bCtx.strokeStyle = 'rgb(154, 154, 154)'; // Svagt upphöjd tejpkant
+        bCtx.lineWidth = widthPx;
+
+        const drawPath = (targetCtx) => {
+          targetCtx.beginPath();
+          targetCtx.moveTo(toU(points[0][0]), toV(points[0][1]));
+          for (let i = 1; i < points.length; i++) {
+            const x0 = toU(points[i - 1][0]);
+            const y0 = toV(points[i - 1][1]);
+            const x1 = toU(points[i][0]);
+            const y1 = toV(points[i][1]);
+            if (!zigzag) {
+              targetCtx.lineTo(x1, y1);
+            } else {
+              const dx = x1 - x0;
+              const dy = y1 - y0;
+              const len = Math.hypot(dx, dy);
+              const steps = Math.max(4, Math.floor(len / 14));
+              const nx = -dy / (len || 1);
+              const ny = dx / (len || 1);
+              for (let s = 1; s <= steps; s++) {
+                const t = s / steps;
+                const jag = s < steps ? (s % 2 === 0 ? 3.2 : -3.2) : 0;
+                targetCtx.lineTo(x0 + dx * t + nx * jag, y0 + dy * t + ny * jag);
+              }
+            }
+          }
+          targetCtx.stroke();
+        };
+
+        drawPath(ctx);
+        drawPath(rCtx);
+        drawPath(bCtx);
+
+        ctx.restore();
+        rCtx.restore();
+        bCtx.restore();
+      }
+
+      // 4. Rita ljusgrå RAM-tejpsömmar längs samtliga framkanter, vingspetsar & sågtandsbakkanter
+      const leLeft = [];
+      const leRight = [];
+      for (let i = 0; i <= 40; i++) {
+        const ax = (i / 40) * 10.0;
+        const lz = getLeadingEdgeZ(ax) + 0.08;
+        leRight.push([ax, lz]);
+        leLeft.push([-ax, lz]);
+      }
+      drawRamSeam(leRight, 14, true);
+      drawRamSeam(leLeft, 14, true);
+
+      // Sekundär inre framkantstejp (typisk B-2 dubbelsöm)
+      drawRamSeam(leRight.map(([x, z]) => [x, z + 0.34]), 6, false);
+      drawRamSeam(leLeft.map(([x, z]) => [x, z + 0.34]), 6, false);
+
+      // Vingspetsar & sågtandsbakkanter
+      const tePointsRight = [
+        [10.0, 2.48],
+        [9.92, 3.62],
+        [6.85, 1.56],
+        [4.25, 3.26],
+        [1.80, 1.66],
+        [0.24, 2.84],
+        [0.0, 3.06]
+      ];
+      drawRamSeam(tePointsRight, 12, true);
+      drawRamSeam(tePointsRight.map(([x, z]) => [-x, z]), 12, true);
+
+      // 5. Diagnonala 33.3° strukturpaneler & serviceluckor över rygg och vingar
+      const structuralSeams = [
+        // Cockpitsarg-ram
+        [
+          [0, -3.15],
+          [0.95, -2.52],
+          [1.15, -1.55],
+          [0.85, -0.85],
+          [0, -0.65],
+          [-0.85, -0.85],
+          [-1.15, -1.55],
+          [-0.95, -2.52],
+          [0, -3.15]
+        ],
+        // Lufttankningslucka på ryggen (x = 0, z = -0.35)
+        [
+          [-0.36, -0.62],
+          [0.36, -0.62],
+          [0.44, -0.08],
+          [-0.44, -0.08],
+          [-0.36, -0.62]
+        ],
+        // Motorgondol-paneler styrbord & babord
+        [
+          [1.35, -1.45],
+          [2.58, -0.65],
+          [2.58, 1.15],
+          [1.35, 1.15],
+          [1.35, -1.45]
+        ],
+        [
+          [-1.35, -1.45],
+          [-2.58, -0.65],
+          [-2.58, 1.15],
+          [-1.35, 1.15],
+          [-1.35, -1.45]
+        ],
+        // Vapenrumsluckor & huvudställsluckor (syns på undersidan)
+        [
+          [-0.78, -1.35],
+          [0.78, -1.35],
+          [0.78, 1.05],
+          [-0.78, 1.05],
+          [-0.78, -1.35]
+        ],
+        [
+          [0, -1.35],
+          [0, 1.05]
+        ],
+        // Diagonala vingpaneler parallella med 33.3°
+        [
+          [2.58, -0.25],
+          [6.85, 1.61]
+        ],
+        [
+          [-2.58, -0.25],
+          [-6.85, 1.61]
+        ],
+        [
+          [2.58, 0.55],
+          [4.25, 3.32]
+        ],
+        [
+          [-2.58, 0.55],
+          [-4.25, 3.32]
+        ],
+        // Roderytor & luftbroms-skarvar
+        [
+          [7.05, 1.74],
+          [9.85, 3.55]
+        ],
+        [
+          [-7.05, 1.74],
+          [-9.85, 3.55]
+        ]
+      ];
+      structuralSeams.forEach((seam) => drawRamSeam(seam, 7, true));
+
+      // Lufttanknings-riktningslinjer framåt från luckan
+      ctx.strokeStyle = 'rgba(130, 142, 162, 0.45)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(toU(0), toV(-0.62));
+      ctx.lineTo(toU(0), toV(-1.35));
+      ctx.stroke();
+
+      // 6. Lågvisibelt USAF "Star and Bar"-märke (babord vinge x = -6.2, z = +1.2)
+      function drawLowVisInsignia(worldX, worldZ, scalePx = 56) {
+        const cx = toU(worldX);
+        const cy = toV(worldZ);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-0.58); // Parallell med vingsvepet
+        ctx.strokeStyle = 'rgba(110, 120, 138, 0.52)';
+        ctx.fillStyle = 'rgba(110, 120, 138, 0.25)';
+        ctx.lineWidth = 3;
+
+        // Sidovingar (bars)
+        ctx.strokeRect(-scalePx * 1.35, -scalePx * 0.22, scalePx * 2.7, scalePx * 0.44);
+        ctx.fillRect(-scalePx * 1.35, -scalePx * 0.22, scalePx * 2.7, scalePx * 0.44);
+
+        // Cirkel
+        ctx.beginPath();
+        ctx.arc(0, 0, scalePx * 0.52, 0, Math.PI * 2);
+        ctx.fillStyle = '#2b303a';
+        ctx.fill();
+        ctx.stroke();
+
+        // 5-uddig stjärna
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? scalePx * 0.48 : scalePx * 0.19;
+          const ang = (i * Math.PI) / 5 - Math.PI / 2;
+          if (i === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(115, 126, 145, 0.55)';
+        ctx.fill();
+        ctx.restore();
+      }
+      drawLowVisInsignia(-6.2, 1.15, 48);
+
+      // 7. Subtila lågvisibla stensiler ("NO STEP", "SPIRIT OF AMERICA")
+      ctx.save();
+      ctx.fillStyle = 'rgba(120, 132, 152, 0.45)';
+      ctx.font = 'bold 13px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('NO STEP', toU(-4.2), toV(1.6));
+      ctx.fillText('NO STEP', toU(4.2), toV(1.6));
+      ctx.fillText('NO STEP', toU(-7.8), toV(2.3));
+      ctx.fillText('NO STEP', toU(7.8), toV(2.3));
+      ctx.font = 'bold 11px monospace';
+      ctx.fillText('SPIRIT OF AMERICA', toU(0), toV(-2.55));
+      ctx.restore();
+
+      const albedoMap = new THREE.CanvasTexture(albedoCanvas);
+      albedoMap.anisotropy = 8;
+      const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+      roughnessMap.anisotropy = 4;
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.anisotropy = 4;
+
+      return { albedoMap, roughnessMap, bumpMap };
+    }
+
+    const textures = createB2Textures();
+
+    // Delade PBR-material för smygkropp, RAM-detaljer, titan & glas
+    const stealthSkinMat = new THREE.MeshStandardMaterial({
+      map: textures.albedoMap,
+      roughnessMap: textures.roughnessMap,
+      bumpMap: textures.bumpMap,
+      bumpScale: 0.012,
+      roughness: 0.82,
+      metalness: 0.16
+    });
+
+    const ramEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0x4b5362,
+      roughness: 0.65,
+      metalness: 0.22
+    });
+
+    const darkCarbonMat = new THREE.MeshStandardMaterial({
+      color: 0x161920,
+      roughness: 0.72,
+      metalness: 0.35
+    });
+
+    const titaniumHeatMat = new THREE.MeshStandardMaterial({
+      color: 0x262930,
+      roughness: 0.42,
+      metalness: 0.78
+    });
+
+    const bayInteriorMat = new THREE.MeshStandardMaterial({
+      color: 0xd8dde6,
+      roughness: 0.48,
+      metalness: 0.25
+    });
+
+    const strutMetalMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      roughness: 0.28,
+      metalness: 0.85
+    });
+
+    const tireRubberMat = new THREE.MeshStandardMaterial({
+      color: 0x181a1f,
+      roughness: 0.88,
+      metalness: 0.05
+    });
+
+    // --------------------------------------------------------------------------
+    // 3. HÖGUPPLÖST LOFTAD FLYGANDE VINGE (140 SPÄNNVIDDS- × 52 KORDSTATIONER)
+    // --------------------------------------------------------------------------
+    function buildLoftedAirframeGeometry() {
+      const spanSteps = 140; // -10.0 till +10.0
+      const chordSteps = 52; // 0.0 (framkant) till 1.0 (bakkant)
+      const cols = spanSteps + 1;
+      const rows = chordSteps + 1;
+
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      // Översida (index-offset 0) + Undersida (index-offset cols * rows)
+      for (let side = 0; side < 2; side++) {
+        const isUpper = side === 0;
+        for (let ix = 0; ix <= spanSteps; ix++) {
+          // Koncentrera upplösningen extra nära centerlinjen (cockpit/kropp) och vingspetsarna
+          const sNorm = (ix / spanSteps) * 2.0 - 1.0; // -1 .. +1
+          const sign = sNorm < 0 ? -1 : 1;
+          const absNorm = Math.abs(sNorm);
+          // Mjuk fördelning som bevarar hög täthet runt x=0 och x=±10
+          const x = sign * 10.0 * (0.85 * absNorm + 0.15 * Math.pow(absNorm, 1.35));
+
+          const absX = Math.abs(x);
+          const zLE = getLeadingEdgeZ(absX);
+          const zTE = getTrailingEdgeZ(absX);
+
+          for (let iz = 0; iz <= chordSteps; iz++) {
+            // Cosinusfördelning längs kordan för rakbladsvass fram- och bakkant
+            const tLinear = iz / chordSteps;
+            const u = 0.5 * (1.0 - Math.cos(tLinear * Math.PI));
+            const z = zLE + (zTE - zLE) * u;
+
+            const surf = sampleAirframeSurface(x, z);
+            const y = isUpper ? surf.yUpper : surf.yLower;
+
+            positions.push(x, y, z);
+            // Planform-UV som matchar texturgeneratorn
+            uvs.push((x + 10.2) / 20.4, 1.0 - (z + 4.3) / 8.3);
+          }
+        }
+      }
+
+      const sideVertCount = cols * rows;
+
+      // Triangulering av översida (normaler uppåt +Y)
+      for (let ix = 0; ix < spanSteps; ix++) {
+        for (let iz = 0; iz < chordSteps; iz++) {
+          const a = ix * rows + iz;
+          const b = (ix + 1) * rows + iz;
+          const c = (ix + 1) * rows + (iz + 1);
+          const d = ix * rows + (iz + 1);
+          indices.push(a, d, b);
+          indices.push(b, d, c);
+        }
+      }
+
+      // Triangulering av undersida (normaler nedåt -Y)
+      for (let ix = 0; ix < spanSteps; ix++) {
+        for (let iz = 0; iz < chordSteps; iz++) {
+          const a = sideVertCount + ix * rows + iz;
+          const b = sideVertCount + (ix + 1) * rows + iz;
+          const c = sideVertCount + (ix + 1) * rows + (iz + 1);
+          const d = sideVertCount + ix * rows + (iz + 1);
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geom.setIndex(indices);
+      geom.computeVertexNormals();
+      return geom;
+    }
+
+    const airframeMesh = new THREE.Mesh(buildLoftedAirframeGeometry(), stealthSkinMat);
+    airframeMesh.castShadow = true;
+    airframeMesh.receiveShadow = true;
+    root.add(airframeMesh);
+
+    // --------------------------------------------------------------------------
+    // 4. COCKPIT, 4-DELAD SÅGTANDS-VINDAVVISARE & DETALJERAD INREDNING
+    // --------------------------------------------------------------------------
+    const cockpitGroup = new THREE.Group();
+    cockpitGroup.name = 'CockpitAssembly';
+    root.add(cockpitGroup);
+
+    // Inre mörk cockpit-balja
+    const tubGeo = new THREE.BoxGeometry(1.36, 0.34, 1.38);
+    const tubMesh = new THREE.Mesh(tubGeo, darkCarbonMat);
+    tubMesh.position.set(0, 0.56, -2.02);
+    cockpitGroup.add(tubMesh);
+
+    // Instrumentpanel & 4 glödande MFD-skärmar (Multi-Function Displays)
+    const glareShield = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.16, 0.38), darkCarbonMat);
+    glareShield.position.set(0, 0.72, -2.52);
+    glareShield.rotation.x = 0.18;
+    cockpitGroup.add(glareShield);
+
+    const mfdMat = new THREE.MeshStandardMaterial({
+      color: 0x091a16,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.85,
+      roughness: 0.2
+    });
+    [-0.42, -0.18, 0.18, 0.42].forEach((mx) => {
+      const mfd = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.13), mfdMat);
+      mfd.position.set(mx, 0.69, -2.33);
+      mfd.rotation.x = -0.22;
+      cockpitGroup.add(mfd);
+    });
+
+    // Två ACES II katapultstolar + piloter med hjälmar
+    const helmetMat = new THREE.MeshStandardMaterial({
+      color: 0x262b34,
+      roughness: 0.25,
+      metalness: 0.6
+    });
+    const visorMat = new THREE.MeshStandardMaterial({
+      color: 0xd97706,
+      emissive: 0x451a03,
+      emissiveIntensity: 0.3,
+      roughness: 0.12,
+      metalness: 0.92
+    });
+
+    [-0.34, 0.34].forEach((px) => {
+      const seatGroup = new THREE.Group();
+      seatGroup.position.set(px, 0.62, -2.02);
+
+      const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.12), darkCarbonMat);
+      seatBack.position.set(0, 0.12, 0.12);
+      seatBack.rotation.x = -0.18;
+      seatGroup.add(seatBack);
+
+      const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.16, 0.12), ramEdgeMat);
+      headrest.position.set(0, 0.34, 0.16);
+      seatGroup.add(headrest);
+
+      // Pilotbål & axlar
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.26, 0.18), new THREE.MeshStandardMaterial({ color: 0x3b4238, roughness: 0.8 }));
+      torso.position.set(0, 0.08, 0.01);
+      seatGroup.add(torso);
+
+      // Pilothjälm & guldvisir
+      const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.095, 16, 14), helmetMat);
+      helmet.position.set(0, 0.27, -0.01);
+      seatGroup.add(helmet);
+
+      const visor = new THREE.Mesh(new THREE.SphereGeometry(0.098, 16, 12, -0.8, 1.6, 0.35, 0.75), visorMat);
+      visor.position.set(0, 0.27, -0.015);
+      seatGroup.add(visor);
+
+      cockpitGroup.add(seatGroup);
+    });
+
+    // 4-delad guld-iridescent smygvindruta (MeshPhysicalMaterial med klarlack & metallisk guldton)
+    const canopyGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x3d2e14,
+      emissive: 0x1a1306,
+      emissiveIntensity: 0.28,
+      metalness: 0.72,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      transparent: true,
+      opacity: 0.82,
+      side: THREE.DoubleSide
+    });
+
+    // Bygg de 4 facetterade vindrutorna + RAM-sågtandsramar runt cockpit
+    function buildCockpitCanopy() {
+      const verts = [];
+      const indices = [];
+
+      // 5 övre noder och 5 nedre noder för de 4 rutorna (yttre V, inre V, inre H, yttre H)
+      const upperNodes = [
+        [-0.86, 0.73, -1.96],
+        [-0.48, 0.88, -2.35],
+        [0.0, 0.94, -2.48],
+        [0.48, 0.88, -2.35],
+        [0.86, 0.73, -1.96]
+      ];
+      const lowerNodes = [
+        [-0.96, 0.61, -2.14],
+        [-0.56, 0.72, -2.68],
+        [0.0, 0.76, -2.86],
+        [0.56, 0.72, -2.68],
+        [0.96, 0.61, -2.14]
+      ];
+
+      upperNodes.forEach((p) => verts.push(p[0], p[1], p[2]));
+      lowerNodes.forEach((p) => verts.push(p[0], p[1], p[2]));
+
+      for (let i = 0; i < 4; i++) {
+        const u0 = i;
+        const u1 = i + 1;
+        const l0 = 5 + i;
+        const l1 = 5 + i + 1;
+        indices.push(u0, l0, u1);
+        indices.push(u1, l0, l1);
+      }
+
+      const glassGeo = new THREE.BufferGeometry();
+      glassGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      glassGeo.setIndex(indices);
+      glassGeo.computeVertexNormals();
+
+      const glassMesh = new THREE.Mesh(glassGeo, canopyGlassMat);
+      cockpitGroup.add(glassMesh);
+
+      // RAM-fönsterstolpar mellan de 4 rutorna + övre/undre sarg
+      for (let i = 0; i < 5; i++) {
+        const pTop = new THREE.Vector3(...upperNodes[i]);
+        const pBot = new THREE.Vector3(...lowerNodes[i]);
+        const mid = pTop.clone().add(pBot).multiplyScalar(0.5);
+        const len = pTop.distanceTo(pBot);
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.036, len, 0.036), ramEdgeMat);
+        strut.position.copy(mid);
+        strut.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pTop.clone().sub(pBot).normalize());
+        cockpitGroup.add(strut);
+      }
+
+      // Sågtandsformad RAM-ram längs vindrutans nederkant & överkant
+      for (let i = 0; i < 4; i++) {
+        const a = new THREE.Vector3(...lowerNodes[i]);
+        const b = new THREE.Vector3(...lowerNodes[i + 1]);
+        const mid = a.clone().add(b).multiplyScalar(0.5);
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(a.distanceTo(b) + 0.03, 0.032, 0.055), ramEdgeMat);
+        bar.position.copy(mid);
+        bar.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), b.clone().sub(a).normalize());
+        cockpitGroup.add(bar);
+
+        const au = new THREE.Vector3(...upperNodes[i]);
+        const bu = new THREE.Vector3(...upperNodes[i + 1]);
+        const midU = au.clone().add(bu).multiplyScalar(0.5);
+        const barU = new THREE.Mesh(new THREE.BoxGeometry(au.distanceTo(bu) + 0.03, 0.03, 0.05), ramEdgeMat);
+        barU.position.copy(midU);
+        barU.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), bu.clone().sub(au).normalize());
+        cockpitGroup.add(barU);
+      }
+    }
+    buildCockpitCanopy();
+
+    // --------------------------------------------------------------------------
+    // 5. DUBBLA S-DUCT MOTORGONDOLER, W-LUFTINTAG & ÖVERVINGE-UTBLÅS
+    // --------------------------------------------------------------------------
+    const exhaustGlowMaterials = [];
+
+    [-1, 1].forEach((side) => {
+      const nacelleGroup = new THREE.Group();
+      nacelleGroup.name = side < 0 ? 'PortEngineNacelle' : 'StarboardEngineNacelle';
+      root.add(nacelleGroup);
+
+      // Skulpterad motorgondolkåpa (x: ±1.42 -> ±2.52, z: -1.45 -> +1.15)
+      const nacCenterX = side * 1.97;
+      const nacShape = new THREE.Shape();
+      nacShape.moveTo(-0.56, 0.0);
+      nacShape.quadraticCurveTo(-0.48, 0.34, -0.18, 0.36);
+      nacShape.lineTo(0.18, 0.36);
+      nacShape.quadraticCurveTo(0.48, 0.34, 0.56, 0.0);
+      nacShape.closePath();
+
+      const nacExtrude = new THREE.ExtrudeGeometry(nacShape, {
+        depth: 2.35,
+        bevelEnabled: true,
+        bevelThickness: 0.18,
+        bevelSize: 0.08,
+        bevelSegments: 4
+      });
+      const nacMesh = new THREE.Mesh(nacExtrude, stealthSkinMat);
+      nacMesh.position.set(nacCenterX, 0.24, -1.25);
+      nacMesh.castShadow = true;
+      nacMesh.receiveShadow = true;
+      nacelleGroup.add(nacMesh);
+
+      // Karakteristisk W/M-formad sågtandsläpp över luftintaget
+      const lipGeo = new THREE.BufferGeometry();
+      const lipVerts = new Float32Array([
+        // Vänster spets, inre spets, mitt-W-spets, yttre spets
+        nacCenterX - 0.56, 0.54, -1.18,
+        nacCenterX - 0.26, 0.58, -1.48,
+        nacCenterX + 0.0,  0.56, -1.26,
+        nacCenterX + 0.26, 0.58, -1.48,
+        nacCenterX + 0.56, 0.54, -1.18,
+        // Bakre infästning på gondolen
+        nacCenterX - 0.56, 0.54, -0.92,
+        nacCenterX + 0.0,  0.58, -0.92,
+        nacCenterX + 0.56, 0.54, -0.92
+      ]);
+      lipGeo.setAttribute('position', new THREE.BufferAttribute(lipVerts, 3));
+      lipGeo.setIndex([
+        0, 5, 1,
+        1, 5, 6,
+        1, 6, 2,
+        2, 6, 3,
+        3, 6, 7,
+        3, 7, 4
+      ]);
+      lipGeo.computeVertexNormals();
+      const lipMesh = new THREE.Mesh(lipGeo, ramEdgeMat);
+      nacelleGroup.add(lipMesh);
+
+      // Mörk S-duct luftintagstunnel + vertikal mittdelare (splitter vane)
+      const intakeHole = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.26, 0.45), darkCarbonMat);
+      intakeHole.position.set(nacCenterX, 0.41, -1.16);
+      intakeHole.rotation.x = 0.08;
+      nacelleGroup.add(intakeHole);
+
+      const splitterVane = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.52), ramEdgeMat);
+      splitterVane.position.set(nacCenterX, 0.41, -1.20);
+      nacelleGroup.add(splitterVane);
+
+      // Sågtandsformade extra luftluckor (auxiliary blow-in doors) på ovansidan
+      [-0.24, 0.24].forEach((dx) => {
+        const auxDoor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.025, 0.24), ramEdgeMat);
+        auxDoor.position.set(nacCenterX + dx, 0.605, -0.62);
+        auxDoor.rotation.y = Math.PI * 0.25;
+        nacelleGroup.add(auxDoor);
+      });
+
+      // Försänkt V-format utblåsdäck med värmetåliga titan/kol-plattor (z: +1.05 -> +2.15)
+      const troughDeck = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.05, 1.08), titaniumHeatMat);
+      troughDeck.position.set(nacCenterX, 0.21, 1.56);
+      troughDeck.rotation.x = 0.06;
+      nacelleGroup.add(troughDeck);
+
+      // Två rektangulära smygutblås per sida (totalt 4 F118-motorer)
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0xff5a1f,
+        emissiveIntensity: 1.35,
+        roughness: 0.35
+      });
+      exhaustGlowMaterials.push(glowMat);
+
+      [-0.24, 0.24].forEach((nx) => {
+        const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.26), darkCarbonMat);
+        shroud.position.set(nacCenterX + nx, 0.31, 1.12);
+        nacelleGroup.add(shroud);
+
+        const coreGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.10), glowMat);
+        coreGlow.position.set(nacCenterX + nx, 0.30, 1.255);
+        nacelleGroup.add(coreGlow);
+      });
+    });
+
+    // --------------------------------------------------------------------------
+    // 6. RÖRLIGA RODERYTOR (ELEVONER & DELADE VINGSPETSLUFTBROMSAR)
+    // --------------------------------------------------------------------------
+    const elevons = [];
+    const dragRudders = [];
+
+    // Skapa roder längs bakkantens snedställda segment
+    function createElevonSurface(x0, z0, x1, z1, chordDepth = 0.34) {
+      const midX = 0.5 * (x0 + x1);
+      const midZ = 0.5 * (z0 + z1);
+      const surf = sampleAirframeSurface(midX, midZ - chordDepth * 0.5);
+      const midY = 0.5 * (surf.yUpper + surf.yLower);
+
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const width = Math.hypot(dx, dz);
+      const yawAngle = Math.atan2(-dz, dx);
+
+      const pivot = new THREE.Group();
+      pivot.position.set(midX, midY, midZ - chordDepth * 0.4);
+      pivot.rotation.y = yawAngle;
+
+      const flapGeo = new THREE.BoxGeometry(width * 0.94, 0.032, chordDepth);
+      const flapMesh = new THREE.Mesh(flapGeo, ramEdgeMat);
+      flapMesh.position.set(0, 0, chordDepth * 0.42);
+      pivot.add(flapMesh);
+
+      root.add(pivot);
+      elevons.push(pivot);
+    }
+
+    // Inre och mellersta elevoner på båda vinghalvorna
+    createElevonSurface(1.95, 1.81, 4.10, 3.22, 0.32);
+    createElevonSurface(-1.95, 1.81, -4.10, 3.22, 0.32);
+    createElevonSurface(4.45, 3.19, 6.65, 1.74, 0.32);
+    createElevonSurface(-4.45, 3.19, -6.65, 1.74, 0.32);
+
+    // Yttre delade "clamshell" luftbromsar / sidroder (x = ±7.1 -> ±9.8)
+    [-1, 1].forEach((side) => {
+      const x0 = side * 7.15;
+      const z0 = getTrailingEdgeZ(7.15);
+      const x1 = side * 9.82;
+      const z1 = getTrailingEdgeZ(9.82);
+
+      const midX = 0.5 * (x0 + x1);
+      const midZ = 0.5 * (z0 + z1);
+      const surf = sampleAirframeSurface(midX, midZ - 0.25);
+      const midY = 0.5 * (surf.yUpper + surf.yLower);
+
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const width = Math.hypot(dx, dz);
+      const yawAngle = Math.atan2(-dz, dx);
+
+      const rudderBase = new THREE.Group();
+      rudderBase.position.set(midX, midY, midZ - 0.22);
+      rudderBase.rotation.y = yawAngle;
+      root.add(rudderBase);
+
+      const upperSplit = new THREE.Mesh(new THREE.BoxGeometry(width * 0.96, 0.02, 0.36), ramEdgeMat);
+      upperSplit.position.set(0, 0.012, 0.18);
+      rudderBase.add(upperSplit);
+
+      const lowerSplit = new THREE.Mesh(new THREE.BoxGeometry(width * 0.96, 0.02, 0.36), ramEdgeMat);
+      lowerSplit.position.set(0, -0.012, 0.18);
+      rudderBase.add(lowerSplit);
+
+      dragRudders.push({
+        side,
+        upper: upperSplit,
+        lower: lowerSplit
+      });
+    });
+
+    // --------------------------------------------------------------------------
+    // 7. DUBBLA ROTERANDE VAPENRUM & 16× AGM-158 / JDAM SMYGMISSILER
+    // --------------------------------------------------------------------------
+    const bayDoors = [];
+    const rotaryLaunchers = [];
+
+    const bayGroup = new THREE.Group();
+    bayGroup.name = 'WeaponsBays';
+    root.add(bayGroup);
+
+    // Varm innerbelysning i vapenrummen
+    const bayLight = new THREE.PointLight(0xffedd5, 0.0, 4.5);
+    bayLight.position.set(0, -0.15, -0.15);
+    bayGroup.add(bayLight);
+
+    const missileBodyMat = new THREE.MeshStandardMaterial({
+      color: 0x3b4250,
+      roughness: 0.45,
+      metalness: 0.4
+    });
+    const missileStripeMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.4
+    });
+
+    [-1, 1].forEach((side) => {
+      const bayX = side * 0.40;
+      const bayZ = -0.15;
+
+      // Inre vitt strukturschakt
+      const cavity = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.36, 2.28), bayInteriorMat);
+      cavity.position.set(bayX, -0.18, bayZ);
+      bayGroup.add(cavity);
+
+      // Roterande vapenupphängning (Rotary Launcher Assembly - RLA) med 8 missiler per rum
+      const launcherPivot = new THREE.Group();
+      launcherPivot.position.set(bayX, -0.22, bayZ);
+      bayGroup.add(launcherPivot);
+
+      const centralSpine = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 2.05, 12), strutMetalMat);
+      centralSpine.rotation.x = Math.PI * 0.5;
+      launcherPivot.add(centralSpine);
+
+      for (let m = 0; m < 8; m++) {
+        const ang = (m / 8) * Math.PI * 2;
+        const radius = 0.165;
+        const missileGroup = new THREE.Group();
+        missileGroup.position.set(Math.cos(ang) * radius, Math.sin(ang) * radius, 0);
+        missileGroup.rotation.z = ang;
+
+        // Stealth-kryssningsrobot (AGM-158 JASSM-profil)
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.065, 1.68), missileBodyMat);
+        missileGroup.add(body);
+
+        const nose = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.24, 4), missileBodyMat);
+        nose.rotation.x = -Math.PI * 0.5;
+        nose.rotation.y = Math.PI * 0.25;
+        nose.position.z = -0.95;
+        missileGroup.add(nose);
+
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.068, 0.06), missileStripeMat);
+        band.position.z = -0.55;
+        missileGroup.add(band);
+
+        launcherPivot.add(missileGroup);
+      }
+      rotaryLaunchers.push(launcherPivot);
+
+      // Dubbla clamshell-luckor per vapenrum (inre + yttre gångjärn)
+      [-1, 1].forEach((doorSide) => {
+        const hingeX = bayX + doorSide * 0.33;
+        const doorPivot = new THREE.Group();
+        doorPivot.position.set(hingeX, -0.37, bayZ);
+
+        const doorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.028, 2.34), stealthSkinMat);
+        doorMesh.position.set(-doorSide * 0.165, 0, 0);
+        doorPivot.add(doorMesh);
+
+        bayGroup.add(doorPivot);
+        bayDoors.push({
+          pivot: doorPivot,
+          openAngle: doorSide * 1.48
+        });
+      });
+    });
+
+    // --------------------------------------------------------------------------
+    // 8. INFÄLLBART TREHJULIGT LANDNINGSSTÄLL (NOSSTÄLL + 4-HJULIGA HUVUDSTÄLL)
+    // --------------------------------------------------------------------------
+    const gearGroup = new THREE.Group();
+    gearGroup.name = 'LandingGearGroup';
+    root.add(gearGroup);
+
+    const gearPivots = [];
+    const gearDoors = [];
+
+    // Nosställ (x = 0, z = -2.48)
+    const noseGearPivot = new THREE.Group();
+    noseGearPivot.position.set(0, -0.22, -2.48);
+    gearGroup.add(noseGearPivot);
+
+    const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.036, 0.92, 12), strutMetalMat);
+    noseStrut.position.set(0, -0.46, 0);
+    noseGearPivot.add(noseStrut);
+
+    const noseAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 10), strutMetalMat);
+    noseAxle.rotation.z = Math.PI * 0.5;
+    noseAxle.position.set(0, -0.88, 0);
+    noseGearPivot.add(noseAxle);
+
+    [-0.12, 0.12].forEach((wx) => {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.08, 18), tireRubberMat);
+      wheel.rotation.z = Math.PI * 0.5;
+      wheel.position.set(wx, -0.88, 0);
+      noseGearPivot.add(wheel);
+
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.085, 14), strutMetalMat);
+      rim.rotation.z = Math.PI * 0.5;
+      rim.position.set(wx, -0.88, 0);
+      noseGearPivot.add(rim);
+    });
+
+    // Taxiljus på nosstället
+    const taxiLamp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.04, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfef3c7, emissiveIntensity: 2.0 })
+    );
+    taxiLamp.position.set(0, -0.58, -0.05);
+    noseGearPivot.add(taxiLamp);
+
+    gearPivots.push({ pivot: noseGearPivot, axis: 'x', retractedRot: -Math.PI * 0.52 });
+
+    // Nosställslucka
+    const noseDoorPivot = new THREE.Group();
+    noseDoorPivot.position.set(0.22, -0.24, -2.48);
+    const noseDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.85), stealthSkinMat);
+    noseDoorMesh.position.set(-0.21, 0, 0);
+    noseDoorPivot.add(noseDoorMesh);
+    gearGroup.add(noseDoorPivot);
+    gearDoors.push({ pivot: noseDoorPivot, openRot: 1.45 });
+
+    // Huvudlandningsställ med 4-hjuliga boggier (x = ±2.55, z = +0.35)
+    [-1, 1].forEach((side) => {
+      const gx = side * 2.55;
+      const gz = 0.35;
+
+      const mainPivot = new THREE.Group();
+      mainPivot.position.set(gx, -0.14, gz);
+      gearGroup.add(mainPivot);
+
+      const mainStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.052, 0.96, 14), strutMetalMat);
+      mainStrut.position.set(0, -0.48, 0);
+      mainPivot.add(mainStrut);
+
+      const dragBrace = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 10), strutMetalMat);
+      dragBrace.position.set(-side * 0.16, -0.34, 0);
+      dragBrace.rotation.z = side * 0.45;
+      mainPivot.add(dragBrace);
+
+      // Boggibalk
+      const bogieBeam = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.08, 0.68), strutMetalMat);
+      bogieBeam.position.set(0, -0.94, 0);
+      mainPivot.add(bogieBeam);
+
+      // 4 hjul per boggi
+      [-0.16, 0.16].forEach((wx) => {
+        [-0.24, 0.24].forEach((wz) => {
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.10, 20), tireRubberMat);
+          wheel.rotation.z = Math.PI * 0.5;
+          wheel.position.set(wx, -0.94, wz);
+          mainPivot.add(wheel);
+
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.105, 14), strutMetalMat);
+          rim.rotation.z = Math.PI * 0.5;
+          rim.position.set(wx, -0.94, wz);
+          mainPivot.add(rim);
+        });
+      });
+
+      gearPivots.push({ pivot: mainPivot, axis: 'z', retractedRot: -side * Math.PI * 0.52 });
+
+      // Huvudställslucka
+      const mainDoorPivot = new THREE.Group();
+      mainDoorPivot.position.set(gx + side * 0.34, -0.16, gz);
+      const mainDoorMesh = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.026, 1.05), stealthSkinMat);
+      mainDoorMesh.position.set(-side * 0.34, 0, 0);
+      mainDoorPivot.add(mainDoorMesh);
+      gearGroup.add(mainDoorPivot);
+      gearDoors.push({ pivot: mainDoorPivot, openRot: side * 1.48 });
+    });
+
+    // --------------------------------------------------------------------------
+    // 9. NAVIGATIONSLJUS & LÅGVISIBLA FORMATIONSREMSOR
+    // --------------------------------------------------------------------------
+    const navLights = new THREE.Group();
+    navLights.name = 'NavigationLights';
+    root.add(navLights);
+
+    const portLightMat = new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      emissive: 0xff1e1e,
+      emissiveIntensity: 2.2
+    });
+    const stbdLightMat = new THREE.MeshStandardMaterial({
+      color: 0x22c55e,
+      emissive: 0x10ff66,
+      emissiveIntensity: 2.2
+    });
+    const formationMat = new THREE.MeshStandardMaterial({
+      color: 0x84cc16,
+      emissive: 0x65a30d,
+      emissiveIntensity: 1.1
+    });
+
+    const portBulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), portLightMat);
+    portBulb.position.set(-9.96, 0.02, 2.52);
+    navLights.add(portBulb);
+
+    const stbdBulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 10), stbdLightMat);
+    stbdBulb.position.set(9.96, 0.02, 2.52);
+    navLights.add(stbdBulb);
+
+    // Lågvisibla elektroluminescerande formationsremsor på vingspetsarna
+    [-1, 1].forEach((side) => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.012, 0.72), formationMat);
+      strip.position.set(side * 9.88, 0.04, 3.06);
+      navLights.add(strip);
+    });
+
+    // --------------------------------------------------------------------------
+    // 10. INTERAKTIVA KONTROLLTILLSTÅND & UPPDATERINGSHJÄLPARE PÅ group.userData
+    // --------------------------------------------------------------------------
+    const animState = {
+      gearProgress: cfg.gearDown ? 1.0 : 0.0,
+      gearTarget: cfg.gearDown ? 1.0 : 0.0,
+      bayProgress: cfg.bayOpen ? 1.0 : 0.0,
+      bayTarget: cfg.bayOpen ? 1.0 : 0.0,
+      flightDemo: false,
+      enginePower: 1.0,
+      clock: 0
+    };
+
+    function applyStateImmediately() {
+      const g = animState.gearProgress;
+      gearGroup.visible = g > 0.01;
+      gearPivots.forEach((item) => {
+        item.pivot.rotation[item.axis] = item.retractedRot * (1.0 - g);
+      });
+      gearDoors.forEach((d) => {
+        d.pivot.rotation.z = d.openRot * g;
+      });
+
+      const b = animState.bayProgress;
+      bayDoors.forEach((d) => {
+        d.pivot.rotation.z = d.openAngle * b;
+      });
+      bayLight.intensity = 1.6 * b;
+    }
+
+    function update(dt = 0.016) {
+      animState.clock += dt;
+      const speed = 2.2 * dt;
+
+      // Mjuk interpolering av landningsställ
+      if (Math.abs(animState.gearTarget - animState.gearProgress) > 0.001) {
+        animState.gearProgress += Math.sign(animState.gearTarget - animState.gearProgress) * Math.min(speed, Math.abs(animState.gearTarget - animState.gearProgress));
+      }
+
+      // Mjuk interpolering av vapenrum + rotation av missilkarusell när öppen
+      if (Math.abs(animState.bayTarget - animState.bayProgress) > 0.001) {
+        animState.bayProgress += Math.sign(animState.bayTarget - animState.bayProgress) * Math.min(speed, Math.abs(animState.bayTarget - animState.bayProgress));
+      }
+      if (animState.bayProgress > 0.75) {
+        rotaryLaunchers.forEach((rl, idx) => {
+          rl.rotation.z += dt * 0.55 * (idx === 0 ? 1 : -1);
+        });
+      }
+
+      // Roderytor & delade luftbromsar
+      const demoWave = animState.flightDemo ? Math.sin(animState.clock * 2.1) : 0.0;
+      const brakeSpread = animState.flightDemo ? 0.5 * (1.0 - Math.cos(animState.clock * 1.4)) * 0.48 : 0.0;
+
+      elevons.forEach((el, i) => {
+        const sign = i < 2 ? 1 : -1;
+        el.rotation.x = demoWave * 0.24 * sign;
+      });
+      dragRudders.forEach((dr) => {
+        dr.upper.rotation.x = -brakeSpread;
+        dr.lower.rotation.x = brakeSpread;
+      });
+
+      // Motorglöd & navigationsljus
+      const pwr = animState.enginePower;
+      const flicker = pwr > 0.05 ? 0.92 + 0.08 * Math.sin(animState.clock * 18.0) : 0.0;
+      exhaustGlowMaterials.forEach((mat) => {
+        mat.emissiveIntensity = 1.45 * pwr * flicker;
+      });
+      navLights.visible = pwr > 0.05;
+
+      applyStateImmediately();
+    }
+
+    function setControlState(next = {}) {
+      if (typeof next.gearTarget === 'number') animState.gearTarget = Math.max(0, Math.min(1, next.gearTarget));
+      if (typeof next.bayTarget === 'number') animState.bayTarget = Math.max(0, Math.min(1, next.bayTarget));
+      if (typeof next.flightDemo === 'boolean') animState.flightDemo = next.flightDemo;
+      if (typeof next.enginePower === 'number') animState.enginePower = Math.max(0, Math.min(1, next.enginePower));
+    }
+
+    // Initialisera direkt
+    applyStateImmediately();
+
+    root.userData = {
+      gearGroup,
+      bayDoors,
+      rotaryLaunchers,
+      elevons,
+      dragRudders,
+      exhaustGlow: exhaustGlowMaterials,
+      navLights,
+      cockpitCamPos: new THREE.Vector3(0, 0.84, -2.18),
+      setControlState,
+      update
+    };
+
+    return root;
+  }
+
+    // ============================================================================
+    // FLYGMODELL 5: NORTHROP B-2 SPIRIT (LÅSES UPP GENOM ATT KÖPA PARIS CDG)
+    // ============================================================================
+    function buildStealthBomber() {
+      const g = buildNorthropB2Spirit({ gearDown: true });
+      g.userData = Object.assign(g.userData, {
+        id: 5, name: 'Northrop B-2 Spirit', canShoot: false, retractable: true,
+        mass: 152600, area: 478, maxThrust: 308000, vMax: 320, gears: [70, 160, 300, 700, 1100, 1600],
+        pitchPower: 3.2, rollPower: 5.5, yawPower: 1.8, liftSlope: 5.2,
+        gearHeight: 1.35, camDist: 30, camHeight: 8,
+        afterburner: null, innerFlame: null, canards: null, missileMeshes: null
+      });
+      return g;
+    }
+
+    // ============================================================================
     // MODELL 1: JAS 39 GRIPEN E (SAAB MULTIROLL-STRIDSFLYGPLAN)
     // ============================================================================
     function buildFighterJet() {
@@ -14583,7 +15829,7 @@ const ArchHelpers = {
     }
 
     function checkBuildingCollision() {
-      const span = { 1: 6.5, 2: 5.6, 3: 16.5, 4: 9 }[currentId], len = { 1: 8, 2: 4.5, 3: 15, 4: 9 }[currentId];
+      const span = { 1: 6.5, 2: 5.6, 3: 16.5, 4: 9, 5: 20 }[currentId], len = { 1: 8, 2: 4.5, 3: 15, 4: 9, 5: 14 }[currentId];
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q), r = new THREE.Vector3(1, 0, 0).applyQuaternion(S.q);
       const pts = [S.pos.clone(), S.pos.clone().addScaledVector(f, len), S.pos.clone().addScaledVector(r, span), S.pos.clone().addScaledVector(r, -span), S.pos.clone().addScaledVector(f, -len * .8)];
       for (const p of pts) {
@@ -14658,7 +15904,7 @@ const ArchHelpers = {
       const c = gaugeCtx, e = new THREE.Euler().setFromQuaternion(S.q, 'YXZ');
       c.fillStyle = '#111827'; c.fillRect(0, 0, 1024, 256);
       if (currentId === 3) { const hd = ((-e.y * 180 / Math.PI) % 360 + 360) % 360; drawPFD(c, e, S.speed * 3.6, hd); gaugeTex.needsUpdate = true; return; }
-      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 || currentId === 4 ? 2000 : 1200;
+      const kmh = S.speed * 3.6, maxS = currentId === 2 ? 300 : currentId === 1 || currentId === 4 ? 2000 : currentId === 5 ? 800 : 1200;
       const xs = [100, 280, 460, 640, 820], y = 120, r = 82;
       gauge(c, xs[0], y, r, 'km/h'); ticks(c, xs[0], y, r, 12);
       c.fillStyle = '#fff'; c.font = '700 22px ui-monospace'; c.fillText(kmh.toFixed(0), xs[0], y - 28);
@@ -15208,7 +16454,8 @@ const ArchHelpers = {
       1: { cd0: .019, k: .11, clBase: .1, stallA: .42, jet: true, thrustDecay: .25, flapCL: .35, pitchMax: .26, cockpit: [0, .95, -2.6], qrefMul: 2.3 },
       2: { cd0: .027, k: .045, clBase: .3, stallA: .27, jet: false, thrustDecay: 0, flapCL: .55, pitchMax: .22, cockpit: [-.32, .62, -1.05], qrefMul: 2.3 },
       3: { cd0: .022, k: .04, clBase: .25, stallA: .25, jet: true, thrustDecay: .5, flapCL: .7, pitchMax: .19, cockpit: [-.4, .82, -12.9], qrefMul: 2.3 },
-      4: { cd0: .02, k: .1, clBase: .12, stallA: .4, jet: true, thrustDecay: .25, flapCL: .4, pitchMax: .27, cockpit: [0, 2.1, -3.2], qrefMul: 2.3 }
+      4: { cd0: .02, k: .1, clBase: .12, stallA: .4, jet: true, thrustDecay: .25, flapCL: .4, pitchMax: .27, cockpit: [0, 2.1, -3.2], qrefMul: 2.3 },
+      5: { cd0: .021, k: .07, clBase: .18, stallA: .3, jet: true, thrustDecay: .4, flapCL: .5, pitchMax: .2, cockpit: [0, .9, -2.2], qrefMul: 2.3 }
     };
     let plane = null, P = null, spec = null, currentId = 2, S = null, spawnIdx = 0;
     const keys = {};
@@ -17462,13 +18709,14 @@ const ArchHelpers = {
       1: { std: 'Klassisk', hangar: 'Gripen E Splinter' },
       2: { std: 'Klassisk', hangar: 'SE-KLM Skyhawk' },
       3: { std: 'Klassisk', hangar: 'Nordic Airways' },
-      4: { std: 'Klassisk', hangar: 'US Navy Grey' }
+      4: { std: 'Klassisk', hangar: 'US Navy Grey' },
+      5: { std: 'Klassisk', hangar: 'USAF RAM' }
     };
-    let planeStyles = { 1: 'std', 2: 'std', 3: 'std', 4: 'std' };
+    let planeStyles = { 1: 'std', 2: 'std', 3: 'std', 4: 'std', 5: 'std' };
     try { Object.assign(planeStyles, JSON.parse(localStorage.getItem('hf-styles') || '{}')); } catch (e) {}
     function applyHangarStyle(id, orig) {
       if (!hangarLib) hangarLib = createHangarLibrary();
-      const h = id === 1 ? hangarLib.buildGripenE() : id === 2 ? hangarLib.buildCessna172() : id === 4 ? buildSuperHornet() : hangarLib.buildBoeing737();
+      const h = id === 1 ? hangarLib.buildGripenE() : id === 2 ? hangarLib.buildCessna172() : id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : hangarLib.buildBoeing737();
       const o = orig.userData, u = h.userData;
       h.userData = Object.assign({}, o, {
         gearHeight: u.gearHeight,
@@ -17512,6 +18760,17 @@ const ArchHelpers = {
           <circle cx="41" cy="24" r="1.7" fill="#1d4ed8"/>
         </svg>`;
       }
+      if (id === 5) {
+        // Northrop B-2 Spirit (flygande vinge)
+        const hull = hangar ? '#3a414d' : '#4b5362';
+        return `<svg class="${cls}" viewBox="0 0 64 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M32 12 L50 21 L50 25 L38 22 L36 27 L28 27 L26 22 L14 25 L14 21 Z" fill="${hull}" stroke="#0f172a" stroke-width="1.1" stroke-linejoin="round"/>
+          <path d="M32 12 L34.5 20 L29.5 20 Z" fill="#161920"/>
+          <path d="M29 20 L32 18.5 L35 20 L34 24 L30 24 Z" fill="#262b34"/>
+          <rect x="17" y="22.4" width="4" height="1.2" fill="#84cc16"/>
+          <rect x="43" y="22.4" width="4" height="1.2" fill="#84cc16"/>
+        </svg>`;
+      }
       if (id === 4) {
         // F/A-18E Super Hornet
         const hull = hangar ? '#7c8798' : '#8d99a8';
@@ -17553,8 +18812,8 @@ const ArchHelpers = {
     }
 
     function refreshMenuPlaneIcons() {
-      const names = { 1: '1 · Gripen', 2: '2 · Cessna', 3: '3 · Boeing 737', 4: '4 · Super Hornet' };
-      [1, 2, 3, 4].forEach(id => {
+      const names = { 1: '1 · Gripen', 2: '2 · Cessna', 3: '3 · Boeing 737', 4: '4 · Super Hornet', 5: '5 · B-2 Spirit' };
+      [1, 2, 3, 4, 5].forEach(id => {
         const btn = $('btn' + id);
         if (btn) {
           btn.innerHTML = `${getPlaneIconSVG(id, planeStyles[id], 'btn-plane-icon')}<span>${names[id]}</span>`;
@@ -17596,18 +18855,26 @@ const ArchHelpers = {
       return !!(fs && fs.state && fs.state.ownedAirports && fs.state.ownedAirports[F18_UNLOCK_AIRPORT]);
     }
 
+    // Belöningsplanet B-2 Spirit låses upp genom att köpa Paris CDG
+    const B2_UNLOCK_AIRPORT = 'paris-cdg';
+    function isB2Unlocked() {
+      const fs = window.FlightSystems;
+      return !!(fs && fs.state && fs.state.ownedAirports && fs.state.ownedAirports[B2_UNLOCK_AIRPORT]);
+    }
+
     function selectAircraft(id) {
       if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
+      if (id === 5 && !isB2Unlocked()) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
       currentId = id;
       if (plane) scene.remove(plane);
-      plane = id === 1 ? buildFighterJet() : id === 2 ? buildSmallPlane() : id === 4 ? buildSuperHornet() : buildBoeing();
+      plane = id === 1 ? buildFighterJet() : id === 2 ? buildSmallPlane() : id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : buildBoeing();
       if (planeStyles[id] === 'hangar') plane = applyHangarStyle(id, plane);
       plane.traverse(o => { if (o.isMesh) o.castShadow = true; });
       P = plane.userData; spec = SPECS[id];
       P.qref = spec.qrefMul * P.mass * 9.81 / P.area;
       scene.add(plane);
       buildCockpit(id);
-      [1, 2, 3, 4].forEach(n => { const b = $('btn' + n); if (b) b.classList.toggle('active', n === id); });
+      [1, 2, 3, 4, 5].forEach(n => { const b = $('btn' + n); if (b) b.classList.toggle('active', n === id); });
       updateStyleButtons();
       $('crosshair').style.display = id === 1 ? 'block' : 'none';
       reset();
@@ -17793,7 +19060,7 @@ const ArchHelpers = {
       spawnTargets(rw);
       hasLiftedOff = false;
       updateMenuVisibility();
-      const vr = { 1: 250, 2: 105, 3: 270, 4: 260 }[currentId];
+      const vr = { 1: 250, 2: 105, 3: 270, 4: 260, 5: 200 }[currentId];
       msg(`${P.name} · ${rw.name}<br><small>Full gas och rotera vid ~${vr} km/h</small>${MODE === 'adv' && P.gears ? '<br><small>Avancerat: växla med Ö (upp) / Ä (ner)</small>' : ''}`, 4000);
     }
 
@@ -17848,7 +19115,7 @@ const ArchHelpers = {
       if (V > .5) {
         vhat.copy(va).divideScalar(V);
         // markeffekt: inom ~1 spännvidd från marken minskar inducerat motstånd och lyftet ökar något
-        const span = currentId === 3 ? 34 : currentId === 4 ? 9 : currentId === 1 ? 8.4 : 11;
+        const span = currentId === 3 ? 34 : currentId === 5 ? 20 : currentId === 4 ? 9 : currentId === 1 ? 8.4 : 11;
         const hag = S.pos.y - P.gearHeight - Math.max(groundInfo(S.pos.x, S.pos.z).h, 0);
         const ge = MathUtils.clamp(1 - hag / span, 0, 1);
         const cl = CL(alpha) * (1 + 0.1 * ge * ge);
@@ -17867,7 +19134,7 @@ const ArchHelpers = {
           eul.setFromQuaternion(S.q, 'YXZ');
           const vy = S.v.y;
           const easyLand = MODE === 'easy';
-          const minLandKmh = (easyLand ? { 1: 280, 2: 100, 3: 250, 4: 270 } : { 1: 400, 2: 150, 3: 360, 4: 380 })[currentId];
+          const minLandKmh = (easyLand ? { 1: 280, 2: 100, 3: 250, 4: 270, 5: 240 } : { 1: 400, 2: 150, 3: 360, 4: 380, 5: 330 })[currentId];
           let why = null;
           if (gi.water) why = 'nödlandning i vattnet';
           else if (S.gearAnim < .9) why = 'buklandning – landningsstället var infällt (G)';
@@ -17932,7 +19199,7 @@ const ArchHelpers = {
 
     function crash(why) {
       S.crashed = true; S.crashT = 0;
-      spawnExplosion(S.pos.clone(), currentId === 3 ? 4 : 2);
+      spawnExplosion(S.pos.clone(), currentId === 3 || currentId === 5 ? 4 : 2);
       crashDetails(why);
       startWreck();
       msg(`💥 KRASCH – ${why}<br><small>R = starta om · dra med musen för att se runt · scrolla för zoom</small>`, 6000);
@@ -17950,7 +19217,7 @@ const ArchHelpers = {
       const dir = new THREE.Vector3(Math.cos(rw.rot), 0, -Math.sin(rw.rot));
       const p = new THREE.Vector3(rw.L / 2, 0, 0).applyMatrix4(rw.mat);
       let heading = Math.atan2(dir.x, dir.z), y = rw.y + 150;
-      const sc = currentId === 3 ? 2.2 : currentId === 1 || currentId === 4 ? 1.6 : 1;
+      const sc = currentId === 3 ? 2.2 : currentId === 5 ? 2.4 : currentId === 1 || currentId === 4 ? 1.6 : 1;
       for (let i = 0; i < 14; i++) {
         heading += (Math.random() - .5) * .7;
         p.x += Math.sin(heading) * 650 * sc; p.z += Math.cos(heading) * 650 * sc;
@@ -18045,9 +19312,9 @@ const ArchHelpers = {
       plane.visible = false;
       const gi = groundInfo(S.pos.x, S.pos.z), gy = gi.h + .4, water = gi.water;
       const v0 = S.v.clone(), fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(S.q), rgt = new THREE.Vector3(1, 0, 0).applyQuaternion(S.q);
-      const col = { 1: 0x64748b, 2: 0xf8fafc, 3: 0xf1f5f9, 4: 0x8d99a8 }[currentId];
-      const acc = { 1: 0x334155, 2: 0xdc2626, 3: 0x0369a1, 4: 0x334155 }[currentId];
-      const sc = currentId === 3 ? 1.8 : currentId === 2 ? .7 : 1;
+      const col = { 1: 0x64748b, 2: 0xf8fafc, 3: 0xf1f5f9, 4: 0x8d99a8, 5: 0x2b303a }[currentId];
+      const acc = { 1: 0x334155, 2: 0xdc2626, 3: 0x0369a1, 4: 0x334155, 5: 0x161920 }[currentId];
+      const sc = currentId === 3 ? 1.8 : currentId === 5 ? 2.2 : currentId === 2 ? .7 : 1;
 
       if (water) {
         for (let i = 0; i < 40; i++) {
@@ -18276,7 +19543,7 @@ const ArchHelpers = {
     // AUTOLANDNING (N): fångar närmaste bana, flyger ILS-glidbana 3°, flare & broms
     // =====================================================================
     const _lp = new THREE.Vector3(), _ld = new THREE.Vector3(), _e = new THREE.Euler();
-    const VAPP = { 1: 72, 2: 33, 3: 74, 4: 68 };
+    const VAPP = { 1: 72, 2: 33, 3: 74, 4: 68, 5: 64 };
     function wrapA(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
     function toggleAuto() {
       if (S.crashed) return;
@@ -18378,7 +19645,7 @@ const ArchHelpers = {
         tgtH = Math.max(tgtH, Math.max(terrainH(ax, az), terrainH(S.pos.x, S.pos.z), 0) + 120);
       }
       let vsDes = -Math.max(V, 1) * Math.tan(3 * Math.PI / 180) * (dist > 0 ? 1 : 0) + MathUtils.clamp((tgtH - S.pos.y) * 0.12, -12, 12);
-      const flareH = currentId === 3 ? 14 : currentId === 1 || currentId === 4 ? 9 : 5;
+      const flareH = currentId === 3 ? 14 : currentId === 5 ? 12 : currentId === 1 || currentId === 4 ? 9 : 5;
       if (hRw < flareH && dist < 1200) { ap.phase = 'flare'; vsDes = -0.4 - Math.max(0, hRw) * 0.18; }
       const gammaDes = Math.asin(MathUtils.clamp(vsDes / Math.max(V, 5), -0.35, 0.35));
       const gamma = Math.asin(MathUtils.clamp(S.v.y / Math.max(V, 5), -1, 1));
@@ -18965,8 +20232,8 @@ const ArchHelpers = {
         })),
         runways: ap.runways.map(rw => ({ id: rw.id, length: rw.length, width: rw.width, rot: rw.rot }))
       })),
-      switchPlane: type => selectAircraft(type === 'boeing' ? 3 : type === 'gripen' ? 1 : type === 'f18' ? 4 : 2),
-      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : currentId === 4 ? 'f18' : null,
+      switchPlane: type => selectAircraft(type === 'boeing' ? 3 : type === 'gripen' ? 1 : type === 'f18' ? 4 : type === 'b2' ? 5 : 2),
+      currentPlaneType: () => currentId === 3 ? 'boeing' : currentId === 2 ? 'cessna' : currentId === 1 ? 'gripen' : currentId === 4 ? 'f18' : currentId === 5 ? 'b2' : null,
       worldSize: { w: WORLD_CONFIG.WIDTH, h: WORLD_CONFIG.DEPTH },
       getHeading: () => {
         if (!S || !S.q) return 0;
@@ -19020,6 +20287,12 @@ const ArchHelpers = {
       maxPassengers: 0,
       baseTankLiters: 6780,     // ~6 780 L intern bränslekapacitet (F/A-18E)
       fuelBurnPerSec: 14
+    },
+    b2: {
+      name: 'Northrop B-2 Spirit',
+      maxPassengers: 0,
+      baseTankLiters: 136000,   // ~136 700 L bränslekapacitet (verklig B-2)
+      fuelBurnPerSec: 75
     }
   };
 
@@ -19086,15 +20359,17 @@ const ArchHelpers = {
       cessna: 212,
       boeing: 60000,
       gripen: 3400,
-      f18: 6780
+      f18: 6780,
+      b2: 136000
     },
     ownedPaints: { default: true },
-    paint: { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff', f18: '#ffffff' },
+    paint: { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff', f18: '#ffffff', b2: '#ffffff' },
     upgrades: {
       cessna: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
       boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
       gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
-      f18: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
+      f18: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      b2: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
     },
     passengers: {
       count: 0,
@@ -19161,14 +20436,15 @@ const ArchHelpers = {
     state.loanRepaymentArmed = false;
     state.planeType = 'cessna';
     state.active = true;
-    state.fuel = { cessna: 212, boeing: 60000, gripen: 3400, f18: 6780 };
+    state.fuel = { cessna: 212, boeing: 60000, gripen: 3400, f18: 6780, b2: 136000 };
     state.ownedPaints = { default: true };
-    state.paint = { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff', f18: '#ffffff' };
+    state.paint = { cessna: '#ffffff', boeing: '#ffffff', gripen: '#ffffff', f18: '#ffffff', b2: '#ffffff' };
     state.upgrades = {
       cessna: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
       boeing: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
       gripen: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
-      f18: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
+      f18: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 },
+      b2: { extraEngines: 0, turbo: 0, fuelTank: 0, groundGear: 0 }
     };
     state.passengers.count = 0;
     state.passengers.destAirportId = null;
@@ -19353,6 +20629,7 @@ const ArchHelpers = {
             <button id="fs-btn-boeing">Boeing (400 st)</button>
             <button id="fs-btn-gripen">Gripen (fighter)</button>
             <button id="fs-btn-f18">F/A-18 🔒 (belöning)</button>
+            <button id="fs-btn-b2">B-2 🔒 (belöning)</button>
           </div>
         </div>
         <div class="fs-row" style="margin-top:4px">
@@ -19865,11 +21142,18 @@ const ArchHelpers = {
   // Belöningsplanet F/A-18E låses upp genom att köpa Arlanda-flygplatsen
   const F18_UNLOCK_AIRPORT = 'stockholm-arlanda';
   function f18Unlocked() { return !!state.ownedAirports[F18_UNLOCK_AIRPORT]; }
+  // Belöningsplanet B-2 Spirit låses upp genom att köpa Paris CDG
+  const B2_UNLOCK_AIRPORT = 'paris-cdg';
+  function b2Unlocked() { return !!state.ownedAirports[B2_UNLOCK_AIRPORT]; }
 
   function selectPlane(type) {
     if (!AIRCRAFT_DATA[type]) return;
     if (type === 'f18' && !f18Unlocked()) {
       toast('🔒 Belöning låst – köp Arlanda-flygplatsen i Ägarskap-menyn! (kräver 1 000 utflugna resenärer)');
+      return;
+    }
+    if (type === 'b2' && !b2Unlocked()) {
+      toast('🔒 Belöning låst – köp Paris CDG i Ägarskap-menyn! (kräver 1 000 utflugna resenärer)');
       return;
     }
     if (state.passengers.count > 0) {
@@ -19941,8 +21225,12 @@ const ArchHelpers = {
     toast(`🎉 Du köpte ${ap.name}! $1 000/minut medan du spelar (max $20 000 per spelomgång).`);
     if (airportId === F18_UNLOCK_AIRPORT) {
       toast('🎁 Belöning upplåst: F/A-18E Super Hornet! Välj planet i HUD-menyn ovanför.');
-      const b = document.getElementById('fs-btn-f18');
-      if (b) b.disabled = false;
+    }
+    if (airportId === B2_UNLOCK_AIRPORT) {
+      toast('🎁 Belöning upplåst: Northrop B-2 Spirit! Välj planet i HUD-menyn ovanför.');
+    }
+    if (airportId === F18_UNLOCK_AIRPORT || airportId === B2_UNLOCK_AIRPORT) {
+      refreshRewardButtons();
     }
   }
 
@@ -20156,7 +21444,7 @@ const ArchHelpers = {
     }
     document.getElementById('fs-plane').textContent = mod.planeName;
     document.getElementById('fs-pax').textContent = `${state.passengers.count} / ${mod.maxPassengers}`;
-    refreshF18Button();
+    refreshRewardButtons();
     document.getElementById('fs-abort').style.display = state.passengers.count > 0 ? 'inline-block' : 'none';
     document.getElementById('fs-fuel').textContent = `${Math.round(curFuel).toLocaleString()} / ${mod.maxFuel.toLocaleString()} L`;
     document.getElementById('fs-fuel-bar').style.width = `${Math.round((curFuel / mod.maxFuel) * 100)}%`;
@@ -20205,15 +21493,22 @@ const ArchHelpers = {
   document.getElementById('fs-btn-boeing').onclick = () => selectPlane('boeing');
   document.getElementById('fs-btn-gripen').onclick = () => selectPlane('gripen');
   document.getElementById('fs-btn-f18').onclick = () => selectPlane('f18');
-  function refreshF18Button() {
-    const b = document.getElementById('fs-btn-f18');
-    if (b) {
+  document.getElementById('fs-btn-b2').onclick = () => selectPlane('b2');
+  function refreshRewardButtons() {
+    const f18Btn = document.getElementById('fs-btn-f18');
+    if (f18Btn) {
       const un = f18Unlocked();
-      b.disabled = !un;
-      b.textContent = un ? 'F/A-18 🎁 (belöning)' : 'F/A-18 🔒 (belöning)';
+      f18Btn.disabled = !un;
+      f18Btn.textContent = un ? 'F/A-18 🎁 (belöning)' : 'F/A-18 🔒 (belöning)';
+    }
+    const b2Btn = document.getElementById('fs-btn-b2');
+    if (b2Btn) {
+      const un = b2Unlocked();
+      b2Btn.disabled = !un;
+      b2Btn.textContent = un ? 'B-2 🎁 (belöning)' : 'B-2 🔒 (belöning)';
     }
   }
-  refreshF18Button();
+  refreshRewardButtons();
   document.getElementById('fs-open-garage').onclick = () => openModal('garage');
   document.getElementById('fs-open-fuel').onclick = () => openModal('fuel');
   document.getElementById('fs-open-pax').onclick = () => openModal('terminal');
