@@ -9667,40 +9667,42 @@ const LEMD_TAXI_EDGES = [
       finBeacon.position.set(0, 2.08, 4.95);
       g.add(finBeacon);
 
-      // Landningsställ med strömlinjeformade hjulkåpor (wheel pants)
+      // Infällbart landningsställ med strömlinjeformade hjulkåpor (wheel pants) – fälls med G
+      const gearGroup = new THREE.Group();
       const nLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.92, 10), chromeMat);
       nLeg.position.set(0, -0.82, -3.55);
-      g.add(nLeg);
+      gearGroup.add(nLeg);
       const nWheel = createWheel(0.22, 0.15);
       nWheel.position.set(0, -1.28, -3.55);
-      g.add(nWheel);
+      gearGroup.add(nWheel);
       const nPant = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), whiteMat);
       nPant.scale.set(0.75, 0.85, 1.95);
       nPant.position.set(0, -1.24, -3.55);
-      g.add(nPant);
+      gearGroup.add(nPant);
 
       [-1, 1].forEach(side => {
         const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.05, 0.16), whiteMat);
         leg.position.set(side * 0.95, -0.82, -0.65);
         leg.rotation.z = side * 0.62;
         leg.castShadow = true;
-        g.add(leg);
+        gearGroup.add(leg);
         const wheel = createWheel(0.26, 0.18);
         wheel.position.set(side * 1.38, -1.24, -0.65);
-        g.add(wheel);
+        gearGroup.add(wheel);
         const pant = new THREE.Mesh(new THREE.SphereGeometry(0.30, 16, 12), whiteMat);
         pant.scale.set(0.75, 0.88, 2.05);
         pant.position.set(side * 1.38, -1.20, -0.65);
         pant.castShadow = true;
-        g.add(pant);
+        gearGroup.add(pant);
       });
+      g.add(gearGroup);
 
       g.userData = {
-        id: 2, name: 'Cessna 172S Skyhawk', canShoot: false, retractable: false,
+        id: 2, name: 'Cessna 172S Skyhawk', canShoot: false, retractable: true,
         mass: 1100, area: 16.2, maxThrust: 3800, vMax: 76, gears: [50, 200],
         pitchPower: 2.8, rollPower: 5.0, yawPower: 1.5, liftSlope: 5.2,
         gearHeight: 1.50, camDist: 23, camHeight: 6,
-        propGroup, blurDisc, flaps
+        propGroup, blurDisc, flaps, gearGroup
       };
       return g;
     }
@@ -10826,7 +10828,7 @@ const LEMD_TAXI_EDGES = [
       ['easy', 'adv'].forEach(k => { const b = document.getElementById('mode-' + k); if (b) b.classList.toggle('active', k === m); });
       document.getElementById('help-adv').style.display = m === 'adv' ? '' : 'none';
       if (S) reset();
-      msg(m === 'adv' ? '🛩 AVANCERAT läge<br><small>Starta motorn med I · koordinera svängar med sidroder · vind & turbulens</small>' : '🎮 LÄTT läge<br><small>Luta med A/D för att svänga – planet rätar upp sig själv</small>', 3500);
+      msg(m === 'adv' ? '🛩 AVANCERAT läge<br><small>Starta motorn med I · koordinera svängar med sidroder · vind & turbulens</small>' : '🎮 LÄTT läge<br><small>Luta med A/D för att svänga – planet rätar upp sig själv och flarar av själv · landningsställ fälls ut automatiskt</small>', 3500);
     }
 
     // =====================================================================
@@ -13016,7 +13018,8 @@ const LEMD_TAXI_EDGES = [
     tailBeacon.position.set(0, 2.08, 4.75);
     g.add(vFin, tailBeacon);
 
-    // 6. Fast landningsställ med hjulkåpor (exact bottom at -1.54)
+    // 6. Infällbart landningsställ med hjulkåpor (exact bottom at -1.54)
+    const gearGroup = new THREE.Group();
     const noseStrut = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.96, 12), chromeMat);
     noseStrut.position.set(0, -0.84, -3.55);
     const noseWheel = createTreadedWheel(0.22, 0.15, { hasBrake: false });
@@ -13024,7 +13027,7 @@ const LEMD_TAXI_EDGES = [
     const nosePant = new THREE.Mesh(new THREE.SphereGeometry(0.24, 18, 14), whiteWingMat);
     nosePant.scale.set(0.76, 0.86, 1.95);
     nosePant.position.set(0, -1.24, -3.55);
-    g.add(noseStrut, noseWheel, nosePant);
+    gearGroup.add(noseStrut, noseWheel, nosePant);
 
     [-1, 1].forEach(side => {
       const springLeg = new THREE.Mesh(new THREE.BoxGeometry(0.065, 1.08, 0.16), whiteWingMat);
@@ -13038,17 +13041,19 @@ const LEMD_TAXI_EDGES = [
       mainPant.scale.set(0.76, 0.88, 2.05);
       mainPant.position.set(side * 1.38, -1.18, -0.68);
 
-      g.add(springLeg, mainWheel, mainPant);
+      gearGroup.add(springLeg, mainWheel, mainPant);
     });
+    g.add(gearGroup);
 
     applyModelShadows(g);
 
     g.userData = {
       id: 3,
       name: 'Cessna 172S Skyhawk',
-      retractable: false,
+      retractable: true,
       gearHeight: 1.54,
       camDist: 14.5,
+      gearGroup,
       propGroup,
       blurDisc,
       flaps,
@@ -13444,15 +13449,15 @@ const LEMD_TAXI_EDGES = [
           eul.setFromQuaternion(S.q, 'YXZ');
           const vy = S.v.y;
           const easyLand = MODE === 'easy';
-          const minLandKmh = { 1: 400, 2: 150, 3: 360 }[currentId];
+          const minLandKmh = (easyLand ? { 1: 280, 2: 100, 3: 250 } : { 1: 400, 2: 150, 3: 360 })[currentId];
           let why = null;
           if (gi.water) why = 'nödlandning i vattnet';
           else if (S.gearAnim < .9) why = 'buklandning – landningsstället var infällt (G)';
-          else if (vy < (easyLand ? -6.5 : -4.5)) why = `för hård landning (${vy.toFixed(1)} m/s)`;
-          else if (Math.abs(eul.z) > (easyLand ? .45 : .3)) why = 'för mycket bankning';
-          else if (eul.x < (easyLand ? -.2 : -.1)) why = 'nosen först';
+          else if (vy < (easyLand ? -9 : -4.5)) why = `för hård landning (${vy.toFixed(1)} m/s)`;
+          else if (Math.abs(eul.z) > (easyLand ? .6 : .3)) why = 'för mycket bankning';
+          else if (eul.x < (easyLand ? -.32 : -.1)) why = 'nosen först';
           else if (easyLand && gi.rw && !S.auto && V * 3.6 < minLandKmh) why = `för låg fart vid landning (${(V * 3.6).toFixed(0)} km/h – minst ${minLandKmh})`;
-          else if (!gi.rw && (V > (easyLand ? 65 : 45) || Math.abs(terrainH(S.pos.x + 8, S.pos.z) - terrainH(S.pos.x - 8, S.pos.z)) > (easyLand ? 4.5 : 3))) why = 'för ojämn terräng';
+          else if (!gi.rw && (V > (easyLand ? 85 : 45) || Math.abs(terrainH(S.pos.x + 8, S.pos.z) - terrainH(S.pos.x - 8, S.pos.z)) > (easyLand ? 6 : 3))) why = 'för ojämn terräng';
           else if (easyLand && !gi.rw && !S.auto && V * 3.6 < minLandKmh / 2) why = `för låg fart vid fältlandning (${(V * 3.6).toFixed(0)} km/h – minst ${minLandKmh / 2})`;
           if (why) { crash(why); return; }
           msg(gi.rw ? (vy > -1.2 ? '🛬 Perfekt landning!' : '🛬 Landning OK') + `<br><small>${gi.rw.name}</small>` : '🌾 Landade på fältet', 2200);
@@ -13481,8 +13486,11 @@ const LEMD_TAXI_EDGES = [
       let pIn = pitch + S.trim;
       if (!adv && !S.onGround) {
         pIn += Math.min(.5, (1 / Math.max(.4, Math.cos(bank)) - 1) * .8);
-        if (Math.abs(roll) < .05) roll = -Math.max(-1, Math.min(1, bank * 1.6));
+        const hAgl = S.pos.y - P.gearHeight * (S.gearAnim > .9 ? 1 : .42) - Math.max(A.gi ? A.gi.h : 0, 0);
+        if (Math.abs(roll) < .05) roll = -Math.max(-1, Math.min(1, bank * (hAgl < 30 ? 2.6 : 1.6)));
         else if (Math.abs(bank) > 1.05 && Math.sign(roll) === Math.sign(bank)) roll = 0;
+        // flarehjälp: lätt autopitch uppåt när man närmar sig marken i sjunkande fart
+        if (hAgl < 30 && S.v.y < -1) pIn += Math.min(.32, (30 - hAgl) / 30 * -S.v.y * .11);
       }
       w.x = (w.x + (pIn * (P.pitchPower * qn + wash) - alpha * 7 * qn) * dt) / (1 + (1.5 + 4 * qn) * dt);
       w.z = (w.z + roll * (P.rollPower * qn + wash * .5) * dt) / (1 + (1.5 + 5 * qn) * dt);
@@ -14047,6 +14055,10 @@ const LEMD_TAXI_EDGES = [
         if (!S.autoGearUp && P.retractable && S.gear && !S.onGround && !S.auto && hasLiftedOff && S.speed * 3.6 > 250 && (A.gi ? A.gi.h : 0) + 25 < S.pos.y - P.gearHeight) {
           S.autoGearUp = true; S.gear = false;
           msg('⚙ Landningsstället infälls automatiskt · G fäller ut det igen', 2400);
+        }
+        if (MODE === 'easy' && !S.auto && P.retractable && !S.gear && !S.onGround && S.v.y < -.5) {
+          const agl = S.pos.y - P.gearHeight * (S.gearAnim > .9 ? 1 : .42) - Math.max(A.gi ? A.gi.h : 0, 0);
+          if (agl < 120 && S.speed * 3.6 < 320) { S.gear = true; msg('⚙ Landningsstället fälls ut automatiskt (enkla läget)', 2200); }
         }
         S.gearAnim += ((S.gear ? 1 : 0) - S.gearAnim) * Math.min(1, dt * 2.5);
         if (refuelTruck) {
