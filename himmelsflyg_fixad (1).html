@@ -387,7 +387,7 @@
   <div id="ai"><div class="sky"></div><div class="wing"></div></div>
   <div id="help" class="panel">
     <b>Styr:</b> W/S nos · A/D roll · Q/E sidroder · ↑/↓ gasa/bromsa (även Shift/Z) · [ ] trim · F klaffar · G ställ · B broms · V luftbroms<br>
-    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
+    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st, spärrad under resa) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
     <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · <b>Ö/Ä växel upp/ner</b> (varje växel är ett fartband: 0% gas = förra växlens max, 100% = växlens max) · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
   </div>
   <div id="touch"><button id="tFire">🔥</button><button id="tUp">⛽+</button><button id="tDn">⛽−</button></div>
@@ -25580,6 +25580,8 @@ const ArchHelpers = {
     }
 
     function selectAircraft(id) {
+      const tripState = window.FlightSystems && window.FlightSystems.state;
+      if (tripState && tripState.passengers.count > 0) { msg('❌ Du kan inte byta plan under en pågående resa. Landera först eller avbryt resan.', 2600); return; }
       if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
       if (id === 5 && !isB2Unlocked()) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
       currentId = id;
@@ -26001,10 +26003,13 @@ const ArchHelpers = {
       m.position.copy(pos); m.scale.setScalar(2); scene.add(m);
       booms.push({ m, t: 0, sc });
     }
+    const DRONE_BOUNTY = 10000;  // belöning per nedskjuten drönare (Gripen)
     function destroyDrone(d) {
       spawnExplosion(d.mesh.position.clone(), 2.2); scene.remove(d.mesh);
       drones.splice(drones.indexOf(d), 1); S.kills++; S.score += 500;
-      msg(`🎯 Drönare nedskjuten! (${S.kills}/6)`, 2000); sfx.boom();
+      const bountyState = window.FlightSystems && window.FlightSystems.state;
+      if (bountyState) bountyState.money += DRONE_BOUNTY;
+      msg(`🎯 Drönare nedskjuten! (${S.kills}/6) · Belöning $${DRONE_BOUNTY.toLocaleString()}`, 2000); sfx.boom();
     }
 
     const wreck = [], crashFx = [];
@@ -26718,7 +26723,11 @@ const ArchHelpers = {
       if ((e.key === 'ä' || e.key === 'Ä' || e.code === 'Quote') && MODE === 'adv') shiftGear(-1);
       if (e.code === 'KeyL') toggleFree();
       if (e.code === 'KeyU') fireMissile();
-      if (e.code === 'KeyP') { if (confirmReset('Byta flygplats? Din nuvarande flygning \u00e5terst\u00e4lls.')) { spawnIdx++; reset(); } }
+      if (e.code === 'KeyP') {
+        const fsState = window.FlightSystems && window.FlightSystems.state;
+        if (fsState && fsState.passengers.count > 0) { msg('❌ Du kan inte byta flygplats under en pågående resa. Landera först eller avbryt resan.', 2600); }
+        else if (confirmReset('Byta flygplats? Din nuvarande flygning \u00e5terst\u00e4lls.')) { spawnIdx++; reset(); }
+      }
       if (e.code === 'KeyN') toggleAuto();
       if (e.code === 'KeyK') setStyle(planeStyles[currentId] === 'hangar' ? 'std' : 'hangar');
       if (e.code === 'KeyR') { if (confirmReset('Starta om flygningen? Du b\u00f6rjar om p\u00e5 banan.')) reset(); }
@@ -28259,7 +28268,8 @@ const ArchHelpers = {
     const type = GAME_BRIDGE && GAME_BRIDGE.currentPlaneType ? GAME_BRIDGE.currentPlaneType() : null;
     state.active = !!(type && AIRCRAFT_DATA[type]);
     if (state.active) {
-      // Byte av plan med passagerare ombord avbryter resan (ingen betalning).
+      // Byte av plan är spärrat under resa (selectAircraft nekar); om något
+      // byte ändå smyger igenom avbryts resan säkert (ingen betalning).
       if (type !== state.planeType && state.passengers.count > 0) abortTrip();
       state.planeType = type;
     }
