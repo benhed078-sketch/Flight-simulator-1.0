@@ -113,11 +113,16 @@ try {
   // N–S-korridoren (modell x 4, bredd 7.6) ska vara fri från tornet
   const corrHit = COLS.filter(([lx, , w]) => lx - w / 2 < 7.8 && lx + w / 2 > 0.2);
   ok(corrHit.length === 0, 'ingen kolliderare blockerar den mellersta N–S-korridoren (modell x 4)');
-  // Gates (6 st, spread 50, skala 0.74, gateZ = 39) ska vara utanför kolliderare
+  // Gates (6 st, spread 50, skala 0.74) använder gateZ-override (33 modellenheter)
+  ok(AP.gateZ === 33, 'gateZ-override (33) flyttar gate-raden till boardingområdet framför pirerna');
   const gateXs = [-25, -15, -5, 5, 15, 25].map(x => x * 0.74);
-  const gateZ = 39 * 0.74;
+  const gateZ = AP.gateZ * 0.74;
   const gateHits = gateXs.filter(gx => { const [gmx, gmz] = localToMap(gx, gateZ); return inCollider(gmx, gmz); });
   ok(gateHits.length === 0, 'inga gates hamnar inne i terminalkolliderare');
+  ok(gateZ <= 37 * 0.74, 'gate-raden ligger på den visuella apronen (model-z <= 37)');
+  ok(gateZ > 29.9 * 0.74 || gateXs.every(gx => gx < 2.8 * 0.74 || gx > 9.2 * 0.74), 'gate-raden undviker Pir B:s visuella fotavtryck (z 8.1–29.9, x 2.8–9.2)');
+  // Upphämtningsradien (8 kartenheter) ska nås från korridor z 28 (modell)
+  ok(Math.abs(gateZ - 28 * 0.74) < 8, 'gate-raden inom 8 kartenheter från korridor z 28 så alla gates når vid rullning');
   // Plattan räcker till banändarna
   const need = Math.max(...AP.runways.map(rw => Math.hypot(rw.ox, rw.oz) + rw.length / 2 + rw.width + 55));
   ok(AP.flattenRadius >= need, 'flattenRadius (205) täcker banändarna (' + Math.round(need) + ')');
