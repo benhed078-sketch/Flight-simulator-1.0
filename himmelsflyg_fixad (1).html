@@ -26003,10 +26003,13 @@ const ArchHelpers = {
       m.position.copy(pos); m.scale.setScalar(2); scene.add(m);
       booms.push({ m, t: 0, sc });
     }
+    const DRONE_BOUNTY = 10000;  // belöning per nedskjuten drönare (Gripen)
     function destroyDrone(d) {
       spawnExplosion(d.mesh.position.clone(), 2.2); scene.remove(d.mesh);
       drones.splice(drones.indexOf(d), 1); S.kills++; S.score += 500;
-      msg(`🎯 Drönare nedskjuten! (${S.kills}/6)`, 2000); sfx.boom();
+      const bountyState = window.FlightSystems && window.FlightSystems.state;
+      if (bountyState) bountyState.money += DRONE_BOUNTY;
+      msg(`🎯 Drönare nedskjuten! (${S.kills}/6) · Belöning $${DRONE_BOUNTY.toLocaleString()}`, 2000); sfx.boom();
     }
 
     const wreck = [], crashFx = [];
