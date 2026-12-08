@@ -84,6 +84,22 @@
       border-color: var(--cyan);
     }
 
+    #btn-test {
+      position: fixed;
+      top: 56px;
+      right: 16px;
+      background: rgba(255, 255, 255, .08);
+      color: var(--fg);
+      border: 1px solid rgba(255, 255, 255, .15);
+      padding: 7px 11px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      z-index: 5;
+      transition: opacity .4s ease;
+    }
+    #btn-test:hover { background: var(--cyan); color: #06101c; }
     #selector {
       transition: transform .55s cubic-bezier(.22, 1, .36, 1), opacity .4s ease;
     }
@@ -414,9 +430,8 @@
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="mode-easy" onclick="setMode('easy')">Lätt</button>
     <button id="mode-adv" onclick="setMode('adv')">Avancerat</button>
-    <span style="width:1px;background:rgba(255,255,255,.2)"></span>
-    <button id="btn-test" onclick="toggleTestPanel()" title="Testning: F/A-18 & bomber">🏆 Testning</button>
   </div>
+  <button id="btn-test" onclick="toggleTestPanel()" title="Testning: F/A-18 & bomber (syns även när menyerna är döljda)">🏆 Testning</button>
   <div id="mapwrap" class="panel">
     <canvas id="minimap" width="240" height="168"></canvas>
     <div>5× Europa · Klicka = AutoFlight · Dubbelklicka = teleport</div>
