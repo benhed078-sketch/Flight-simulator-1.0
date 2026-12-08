@@ -526,6 +526,7 @@
           z: 180,
           elevation: 6.5,
           rotation: 0.16,
+          gateZ: 44,
           flattenRadius: 120,
           blendRadius: 185,
           runways: [
@@ -573,6 +574,7 @@
           blendRadius: 165,
           gateSpread: 34,
           gateScale: 0.7,
+          noTunnels: true,
           runways: [
             { id: '01L/19R', ox: -46.2, oz: 0, length: 84, width: 6.3, rot: Math.PI * 0.48 },
             { id: '01R/19L', ox: 46.2, oz: 0, length: 84, width: 6.3, rot: Math.PI * 0.48 },
@@ -715,7 +717,7 @@
           flattenRadius: 76,
           blendRadius: 120,
           runways: [
-            { id: '01/19', ox: -6, oz: 0, length: 86, width: 6.5, rot: Math.PI * 0.45 },
+            { id: '01/19', ox: -24, oz: 0, length: 86, width: 6.5, rot: Math.PI * 0.45 },
             { id: '10/28', ox: 14, oz: 12, length: 78, width: 6.2, rot: 0 }
           ],
           hasRealFuelStation: true,
@@ -800,6 +802,7 @@
           blendRadius: 265,
           gateSpread: 50,
           gateScale: 0.74,
+          noTunnels: true,
           hasRealFuelStation: true,
           runways: [
             { id: '04L/22R', ox: -4.44, oz: -45.88, length: 102.12, width: 6.8, rot: 0 },
@@ -838,6 +841,7 @@
           z: -1020,
           elevation: 8.0,
           rotation: 0.15,
+          gateZ: 46,
           flattenRadius: 124,
           blendRadius: 185,
           runways: [
@@ -858,6 +862,7 @@
           z: 60,
           elevation: 7.0,
           rotation: -0.05,
+          gateZ: 44,
           flattenRadius: 120,
           blendRadius: 185,
           runways: [
@@ -23043,7 +23048,9 @@ const ArchHelpers = {
       const tubeMat = new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: .8, side: THREE.BackSide });
       const portalMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: .7 });
       const lampMat = new THREE.MeshStandardMaterial({ color: 0xfff7d6, emissive: 0xffe9a8, emissiveIntensity: 1.2 });
-      for (const r of geo.runwayStrips) for (const sg of [1, -1]) {
+      for (const r of geo.runwayStrips) {
+        if (r.ap.noTunnels) continue;           // flygplatser utan bergstunnlar (t.ex. runt Oslo)
+        for (const sg of [1, -1]) {
         const segs = []; let cur = null;
         for (let d = 0; d < geo.APP_LEN; d += SLICE) {
           const tt = sg * (r.hl + d), x = r.cx + r.dx * tt, z = r.cz + r.dz * tt;
@@ -23097,6 +23104,7 @@ const ArchHelpers = {
           }
           world.add(g);
           tunnels.push({ r, sg, d0, d1, R });
+        }
         }
       }
     }
