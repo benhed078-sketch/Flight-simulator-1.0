@@ -32,7 +32,7 @@ ok(game.includes("addSurface(ap, 0 * EL, -8 * EL, 74 * EL, 98 * EL, 0, ap.elevat
 ok(/for \(const seg of ENGM_TAXI_SEGS\) \{[\s\S]*?Math\.atan2\(dx, dz\), ap\.elevation \+ 0\.43, 'taxibana'\);[\s\S]*?\}\n          continue;/.test(game), 'alla taxisegment registreras som k\u00f6rbara ytor');
 ok(/const ENGM_ROWS = OSLO_ENGM_COLLIDERS\.map\(\(\[lx, lz, w, d, h\]\) =>\n        \[lx \* OSLO_ENGM_MODEL_SCALE, lz \* OSLO_ENGM_MODEL_SCALE, w \* OSLO_ENGM_MODEL_SCALE, d \* OSLO_ENGM_MODEL_SCALE, h \* OSLO_ENGM_MODEL_SCALE\]\);/.test(game), 'kolliderarna skalas med modellskalan (ENGM_ROWS)');
 ok(game.includes(": ap.icao === 'ENGM' ? ENGM_ROWS"), 'kolliderarkedjan v\u00e4ljer ENGM_ROWS f\u00f6r Oslo');
-ok(/ap\.icao === 'EGLL' \|\| ap\.icao === 'ENGM' \|\| ap\.icao === 'EKCH'\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar f\u00f6r ENGM');
+ok(/ap\.icao === 'ENGM'( \|\| ap\.icao === '[A-Z]+')*\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar f\u00f6r ENGM');
 ok(game.includes('addTaxiSegment(0, -61, 0, -67, 7.2);'), 'anslutning till br\u00e4nsledep\u00e5n s\u00f6der om banorna finns');
 ok(game.includes('fillRoundRect(0, -8, 74, 98, 2.6);'), 'apron-recten t\u00e4cker gate-omr\u00e5det (f\u00f6rl\u00e4ngd s\u00f6derut)');
 ok(game.includes('serviceLocal: { fuel: { x: 0, z: -78 } }'), 'modellkonfigen har ingen garage-visual (generiskt garage anv\u00e4nds i kartdata)');

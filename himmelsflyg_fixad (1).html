@@ -661,21 +661,24 @@
         {
           id: 'rome-fiumicino',
           icao: 'LIRF',
-          name: 'Rom Fiumicino Hub',
-          shortName: 'Rom Fiumicino (Storlek 4)',
-          size: 4,
-          x: -610,
-          z: 1580,
+          name: 'Rom Fiumicino Leonardo da Vinci Hub',
+          shortName: 'Rom Fiumicino Mega (Storlek 5)',
+          size: 5,
+          x: -750,
+          z: 1600,
           elevation: 4.5,
-          rotation: -0.35,
-          flattenRadius: 92,
-          blendRadius: 145,
-          runways: [
-            { id: '16L/34R', ox: 0, oz: -16, length: 104, width: 7.5, rot: 0 },
-            { id: '07/25', ox: 16, oz: 18, length: 94, width: 7.0, rot: 0.95 }
-          ],
+          rotation: -0.12,
+          flattenRadius: 205,
+          blendRadius: 265,
+          gateSpread: 50,
+          gateScale: 0.74,
           hasRealFuelStation: true,
-          serviceLocal: { fuel: { x: 56, z: 42 }, garage: { x: -56, z: 42 } }
+          runways: [
+            { id: '16R/34L', ox: -48.84, oz: -5.92, length: 97.68, width: 6.8, rot: Math.PI * 0.5 },
+            { id: '16L/34R', ox: 50.32, oz: -8.88, length: 97.68, width: 6.8, rot: Math.PI * 0.5 },
+            { id: '07/25', ox: 1.48, oz: 50.32, length: 93.24, width: 6.8, rot: 0 }
+          ],
+          serviceLocal: { fuel: { x: -54.8, z: -14.8 }, garage: { x: 70, z: -20 } }
         },
         {
           id: 'oslo-gardermoen',
@@ -1200,7 +1203,7 @@
               { x: 10.8, z: 17.3, hw: 43.9, hd: 3.7 }
             );
           }
-          for (const rw of ((ap.icao === 'ESSA' || ap.icao === 'EHAM' || ap.icao === 'LFPG' || ap.icao === 'LEMD' || ap.icao === 'EGLL' || ap.icao === 'ENGM' || ap.icao === 'EKCH') ? [] : ap.runways)) {
+          for (const rw of ((ap.icao === 'ESSA' || ap.icao === 'EHAM' || ap.icao === 'LFPG' || ap.icao === 'LEMD' || ap.icao === 'EGLL' || ap.icao === 'LIRF' || ap.icao === 'ENGM' || ap.icao === 'EKCH') ? [] : ap.runways)) {
             const taxiW = ap.size >= 4 ? 6 : 4.5;
             const taxiDist = Math.abs(rw.oz) > 4 ? Math.abs(rw.oz) : 14;
             const connectorZ = rw.oz > 0 ? -taxiDist * 0.5 : taxiDist * 0.5;
@@ -9502,6 +9505,1602 @@ const LEMD_TAXI_EDGES = [
     // Alias så både buildLondonHeathrowAirport och createLondonHeathrowAirport fungerar
     const createLondonHeathrowAirport = buildLondonHeathrowAirport;
     // ===========================================================================
+    // MODUL 3.5C: ROM FIUMICINO (LIRF) – PORTERAD 3D-MODELL (skapad av användaren)
+    // Tre banor 16R/34L, 16L/34R & 07/25, T3/T1, torn, ITA-hangarer,
+    // sömlös taxiyta och LIRF_TAXI_SEGS för fysikregistrering.
+    // ===========================================================================
+
+    const ROME_LIRF_MODEL_SCALE = 0.74;
+    const LIRF_TAXI_SEGS = [];
+
+    const ROME_LIRF_MODEL_CONFIG = {
+      id: 'rome-fiumicino',
+      icao: 'LIRF',
+      name: 'Rome Fiumicino Leonardo da Vinci Hub',
+      shortName: 'Rom Fiumicino Mega (Storlek 5)',
+      size: 5,
+      x: -280,
+      z: 1380,
+      elevation: 4.5,
+      rotation: -0.12,
+      flattenRadius: 205,
+      blendRadius: 265,
+      gateSpread: 50,
+      gateScale: ROME_LIRF_MODEL_SCALE,
+      // Fiumicinos karakteristiska tre banor: två parallella N–S-banor (16R/34L & 16L/34R)
+      // samt den södra öst–västliga sidvindsbanan (07/25).
+      runways: [
+        { id: '16R/34L', ox: -66, oz: -8, length: 132, width: 9.2, rot: Math.PI * 0.5 },
+        { id: '16L/34R', ox: 68, oz: -12, length: 132, width: 9.2, rot: Math.PI * 0.5 },
+        { id: '07/25', ox: 2, oz: 68, length: 126, width: 9.2, rot: 0.0 }
+      ],
+      hasRealFuelStation: true,
+      serviceLocal: { fuel: { x: -86, z: -20 } }
+    };
+
+    // Kollisionsboxar i lokala Fiumicino-enheter [lx, lz, bredd, djup, höjd]
+    const ROME_LIRF_COLLIDERS = [
+      [-14, -22, 26, 13.5, 9.6],    // Terminal 3 Avancorpo (huvudhall med välvt glastak)
+      [-28, -2, 7.6, 26, 7.2],      // Molo E (internationell satellitpir)
+      [-14, 14, 24, 7.4, 6.8],      // Pir D / Södra avgångspiren
+      [20, -22, 24, 12.5, 8.8],     // Terminal 1 (ITA Airways Schengen-terminal)
+      [26, -3, 6.8, 22, 6.6],       // Pir B (Terminal 1 avgångspir)
+      [-6, -40, 9.0, 9.0, 24.0],     // ENAV Torre di Controllo (flygledartorn)
+      [-26, -42, 11.5, 7.0, 5.2],   // Vigili del Fuoco (brandstation ARFF)
+      [82, 24, 18, 16, 10.0],       // ITA Airways Zona Tecnica Widebody Hangar
+      [82, 42, 16, 14, 9.0],        // Zona Tecnica Hangar 2
+      [-86, -20, 17, 12, 5.6]      // Västra bränsledepån (serviceLocal.fuel)
+    ];
+
+    /**
+     * Skapar en 360-graders medelhavs-reflektionskarta för glasfasader och rutor.
+     */
+    function createRomeFallbackEnvMap(mode = 'golden') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, 264);
+      if (mode === 'night') {
+        skyGrad.addColorStop(0, '#030814');
+        skyGrad.addColorStop(0.58, '#0c1e3e');
+        skyGrad.addColorStop(1, '#1d4ed8');
+      } else if (mode === 'golden') {
+        skyGrad.addColorStop(0, '#134e8e');
+        skyGrad.addColorStop(0.48, '#38bdf8');
+        skyGrad.addColorStop(0.80, '#fdba74');
+        skyGrad.addColorStop(1, '#fef08a');
+      } else {
+        skyGrad.addColorStop(0, '#0369a1');
+        skyGrad.addColorStop(0.58, '#38bdf8');
+        skyGrad.addColorStop(1, '#bae6fd');
+      }
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, 1024, 264);
+
+      // Lätta medelhavsmoln
+      for (let i = 0; i < 36; i++) {
+        const cx = (i * 239) % 1024;
+        const cy = 34 + ((i * 61) % 165);
+        const rw = 54 + (i % 5) * 26;
+        const rh = 10 + (i % 3) * 5;
+        const cloudGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, rw);
+        if (mode === 'night') {
+          cloudGrad.addColorStop(0, 'rgba(30, 58, 95, 0.32)');
+          cloudGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        } else {
+          cloudGrad.addColorStop(0, 'rgba(255, 255, 255, 0.84)');
+          cloudGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        }
+        ctx.fillStyle = cloudGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Horisont med Tyrrenska havet i väster och romerska kullar i öster
+      ctx.fillStyle = mode === 'night' ? '#061529' : '#0284c7';
+      ctx.fillRect(0, 254, 460, 14);
+      ctx.fillStyle = mode === 'night' ? '#0b1812' : '#4d6b32';
+      ctx.fillRect(460, 254, 564, 14);
+
+      const groundGrad = ctx.createLinearGradient(0, 268, 0, 512);
+      groundGrad.addColorStop(0, mode === 'night' ? '#0f172a' : '#57534e');
+      groundGrad.addColorStop(1, mode === 'night' ? '#050911' : '#292524');
+      ctx.fillStyle = groundGrad;
+      ctx.fillRect(0, 268, 1024, 244);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.mapping = THREE.EquirectangularReflectionMapping;
+      tex.encoding = THREE.sRGBEncoding;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    /**
+     * Genererar fönsterglas-kartor (normal, roughness och varm inomhusbelysning).
+     */
+    function createRomeWindowTextures(cols = 20, rows = 6, seed = 7) {
+      const w = 512, h = 256;
+      const nCanvas = document.createElement('canvas');
+      nCanvas.width = w; nCanvas.height = h;
+      const nCtx = nCanvas.getContext('2d');
+
+      const rCanvas = document.createElement('canvas');
+      rCanvas.width = w; rCanvas.height = h;
+      const rCtx = rCanvas.getContext('2d');
+
+      const eCanvas = document.createElement('canvas');
+      eCanvas.width = w; eCanvas.height = h;
+      const eCtx = eCanvas.getContext('2d');
+
+      nCtx.fillStyle = 'rgb(128, 128, 255)';
+      nCtx.fillRect(0, 0, w, h);
+      rCtx.fillStyle = 'rgb(188, 188, 188)';
+      rCtx.fillRect(0, 0, w, h);
+      eCtx.fillStyle = 'rgb(0, 0, 0)';
+      eCtx.fillRect(0, 0, w, h);
+
+      const cellW = w / cols;
+      const cellH = h / rows;
+      const padX = Math.max(1.5, cellW * 0.08);
+      const padY = Math.max(1.5, cellH * 0.10);
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const hash = Math.sin((r * 41 + c * 83 + seed * 17) * 12.9898) * 43758.5453;
+          const frac = hash - Math.floor(hash);
+          const frac2 = (hash * 5.7) - Math.floor(hash * 5.7);
+
+          const nx = Math.round(128 + (frac - 0.5) * 22);
+          const ny = Math.round(128 + (frac2 - 0.5) * 20);
+          nCtx.fillStyle = `rgb(${nx}, ${ny}, 253)`;
+          nCtx.fillRect(c * cellW + padX, r * cellH + padY, cellW - padX * 2, cellH - padY * 2);
+
+          const rough = Math.round(6 + frac * 12);
+          rCtx.fillStyle = `rgb(${rough}, ${rough}, ${rough})`;
+          rCtx.fillRect(c * cellW + padX, r * cellH + padY, cellW - padX * 2, cellH - padY * 2);
+
+          if (frac > 0.46) {
+            const warm = Math.round(105 + frac2 * 135);
+            eCtx.fillStyle = `rgb(${warm}, ${Math.round(warm * 0.82)}, ${Math.round(warm * 0.48)})`;
+            eCtx.fillRect(c * cellW + padX + 1, r * cellH + padY + 1, cellW - padX * 2 - 2, cellH - padY * 2 - 2);
+          }
+        }
+      }
+
+      const setup = (c) => {
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 4;
+        return tex;
+      };
+
+      return {
+        normalMap: setup(nCanvas),
+        roughnessMap: setup(rCanvas),
+        emissiveMap: setup(eCanvas)
+      };
+    }
+
+    /**
+     * Skapar landningsbanetextur med ICAO-trösklar, banbeteckningar och bromsspår.
+     */
+    function createRomeRunwayTexture(desA = '16R', desB = '34L') {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 2048;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#323740';
+      ctx.fillRect(0, 0, 512, 2048);
+
+      const shade = ctx.createLinearGradient(0, 0, 512, 0);
+      shade.addColorStop(0, 'rgba(12, 15, 22, 0.28)');
+      shade.addColorStop(0.5, 'rgba(255, 255, 255, 0.03)');
+      shade.addColorStop(1, 'rgba(12, 15, 22, 0.28)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, 512, 2048);
+
+      const drawSkids = (yCenter) => {
+        const grad = ctx.createLinearGradient(0, yCenter - 155, 0, yCenter + 155);
+        grad.addColorStop(0, 'rgba(8, 10, 14, 0)');
+        grad.addColorStop(0.5, 'rgba(8, 10, 14, 0.55)');
+        grad.addColorStop(1, 'rgba(8, 10, 14, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(148, yCenter - 155, 78, 310);
+        ctx.fillRect(286, yCenter - 155, 78, 310);
+      };
+      drawSkids(330);
+      drawSkids(1718);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(22, 18, 11, 2012);
+      ctx.fillRect(479, 18, 11, 2012);
+
+      const drawThreshold = (yStart) => {
+        const count = 10, stripeW = 22, gap = 18;
+        const startX = (512 - (count * stripeW + (count - 1) * gap)) * 0.5;
+        for (let i = 0; i < count; i++) {
+          ctx.fillRect(startX + i * (stripeW + gap), yStart, stripeW, 110);
+        }
+      };
+      drawThreshold(44);
+      drawThreshold(2048 - 44 - 110);
+
+      ctx.save();
+      ctx.font = 'bold 58px Inter, Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(desA, 256, 232);
+      ctx.translate(256, 2048 - 232);
+      ctx.rotate(Math.PI);
+      ctx.fillText(desB, 0, 0);
+      ctx.restore();
+
+      ctx.fillRect(130, 340, 42, 130);
+      ctx.fillRect(340, 340, 42, 130);
+      ctx.fillRect(130, 2048 - 340 - 130, 42, 130);
+      ctx.fillRect(340, 2048 - 340 - 130, 42, 130);
+
+      for (let row = 0; row < 3; row++) {
+        const yTop = 530 + row * 125;
+        const yBot = 2048 - yTop - 65;
+        for (let b = 0; b < 3; b++) {
+          ctx.fillRect(148 + b * 17, yTop, 10, 65);
+          ctx.fillRect(354 - b * 17, yTop, 10, 65);
+          ctx.fillRect(148 + b * 17, yBot, 10, 65);
+          ctx.fillRect(354 - b * 17, yBot, 10, 65);
+        }
+      }
+
+      for (let y = 310; y < 2048 - 310; y += 95) {
+        ctx.fillRect(250, y, 12, 52);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.generateMipmaps = true;
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = 4;
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createRomeBlastPadTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#2a2f37';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 12;
+      for (let y = 36; y < 240; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(28, y + 48);
+        ctx.lineTo(128, y);
+        ctx.lineTo(228, y + 48);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * Skapar romerska flygplatsskyltar med valfri italiensk tricolore-rand.
+     */
+    function createRomeSignTexture(bg, fg, title, sub = '', withTricolore = true) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 504, 120);
+
+      if (withTricolore) {
+        ctx.fillStyle = '#009246';
+        ctx.fillRect(8, 112, 165, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(173, 112, 166, 8);
+        ctx.fillStyle = '#ce2b37';
+        ctx.fillRect(339, 112, 165, 8);
+      }
+
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = sub ? 'bold 37px system-ui, sans-serif' : 'bold 45px system-ui, sans-serif';
+      ctx.fillText(title, 256, sub ? 44 : 62);
+      if (sub) {
+        ctx.font = '600 22px ui-monospace, monospace';
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillText(sub, 256, 88);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    /**
+     * Skalenligt trafikflygplan i ITA Airways (metallisk azurblå med italiensk
+     * tricolore på stjärtfenan) eller vit/röd sydeuropeisk målning.
+     */
+    function buildRomeAirliner(livery = 'ita', envMap = null, variant = 'wide') {
+      const plane = new THREE.Group();
+      const isITA = livery === 'ita';
+
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: isITA ? 0x0052a5 : 0xf8fafc,
+        roughness: 0.22,
+        metalness: isITA ? 0.44 : 0.26
+      });
+      const bellyMat = new THREE.MeshStandardMaterial({
+        color: isITA ? 0x003b7a : 0x1e3a8a,
+        roughness: 0.26,
+        metalness: 0.36
+      });
+      const tailGreenMat = new THREE.MeshStandardMaterial({ color: 0x009246, roughness: 0.30 });
+      const tailWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.30 });
+      const tailRedMat = new THREE.MeshStandardMaterial({ color: 0xce2b37, roughness: 0.30 });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0f172a,
+        roughness: 0.05,
+        metalness: 0.2,
+        clearcoat: 1.0,
+        envMap,
+        envMapIntensity: 2.3
+      });
+      const wingMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.34, metalness: 0.44 });
+
+      const scale = variant === 'a350' ? 1.38 : variant === 'wide' ? 1.26 : 1.0;
+
+      const fuseTop = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.21, 0.21, 2.34, 16, 1, false, -Math.PI * 0.5, Math.PI),
+        bodyMat
+      );
+      fuseTop.rotation.z = Math.PI * 0.5;
+      fuseTop.rotation.y = Math.PI * 0.5;
+      fuseTop.position.y = 0.36;
+
+      const fuseBot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.21, 0.21, 2.34, 16, 1, false, Math.PI * 0.5, Math.PI),
+        bellyMat
+      );
+      fuseBot.rotation.z = Math.PI * 0.5;
+      fuseBot.rotation.y = Math.PI * 0.5;
+      fuseBot.position.y = 0.36;
+
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.21, 16, 12), bodyMat);
+      nose.scale.set(1, 0.92, 1.48);
+      nose.position.set(0, 0.35, -1.15);
+
+      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.18), glassMat);
+      cockpit.position.set(0, 0.42, -1.07);
+
+      const tailCone = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.72, 16), bodyMat);
+      tailCone.rotation.x = Math.PI * 0.5;
+      tailCone.position.set(0, 0.39, 1.50);
+
+      const wingSpan = variant === 'a350' ? 1.42 : 1.28;
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(wingSpan, 0.036, 0.45), wingMat);
+      wingL.position.set(-wingSpan * 0.51, 0.31, 0.08);
+      wingL.rotation.y = 0.25;
+      const wingR = new THREE.Mesh(new THREE.BoxGeometry(wingSpan, 0.036, 0.45), wingMat);
+      wingR.position.set(wingSpan * 0.51, 0.31, 0.08);
+      wingR.rotation.y = -0.25;
+
+      const wingletL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.25, 0.14), isITA ? tailRedMat : bellyMat);
+      wingletL.position.set(-wingSpan * 1.02, 0.41, 0.24);
+      wingletL.rotation.z = 0.22;
+      const wingletR = wingletL.clone();
+      wingletR.position.set(wingSpan * 1.02, 0.41, 0.24);
+      wingletR.rotation.z = -0.22;
+
+      for (const sx of [-0.54, 0.54]) {
+        const eng = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.105, 0.095, 0.42, 12),
+          isITA ? bodyMat : bellyMat
+        );
+        eng.rotation.x = Math.PI * 0.5;
+        eng.position.set(sx, 0.21, -0.15);
+        plane.add(eng);
+      }
+
+      // Stjärtfena med italiensk Tricolore-målning för ITA Airways
+      const vStab = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.72, 0.45),
+        isITA ? tailWhiteMat : bellyMat
+      );
+      vStab.position.set(0, 0.73, 1.42);
+      vStab.rotation.x = -0.28;
+
+      if (isITA) {
+        const finGreen = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.70, 0.14), tailGreenMat);
+        finGreen.position.set(0, 0.73, 1.28);
+        finGreen.rotation.x = -0.28;
+        const finRed = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.70, 0.14), tailRedMat);
+        finRed.position.set(0, 0.73, 1.56);
+        finRed.rotation.x = -0.28;
+        plane.add(finGreen, finRed);
+      }
+
+      const hStab = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.025, 0.22), wingMat);
+      hStab.position.set(0, 0.42, 1.54);
+
+      const gearMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+      for (const [gx, gz] of [[0, -0.95], [-0.28, 0.15], [0.28, 0.15]]) {
+        const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.20, 6), gearMat);
+        strut.position.set(gx, 0.10, gz);
+        plane.add(strut);
+      }
+
+      plane.add(fuseTop, fuseBot, nose, cockpit, tailCone, wingL, wingR, wingletL, wingletR, vStab, hStab);
+      plane.scale.setScalar(scale);
+      return plane;
+    }
+
+    /**
+     * Bygger hela Rom Fiumicino Airport (LIRF) i en THREE.Group.
+     */
+    function buildRomeFiumicinoAirport(group, ap = ROME_LIRF_MODEL_CONFIG, ctx = {}) {
+      const nightLights = ctx.nightLights || [];
+      const windsocks = ctx.windsocks || [];
+      const radarDishes = ctx.radarDishes || [];
+      const beacons = ctx.beacons || [];
+      const glassMaterials = ctx.glassMaterials || [];
+
+      if (!ctx.envMap && !buildRomeFiumicinoAirport._cachedEnvMap) {
+        buildRomeFiumicinoAirport._cachedEnvMap = createRomeFallbackEnvMap('golden');
+      }
+      const envMap = ctx.envMap || buildRomeFiumicinoAirport._cachedEnvMap;
+
+      const t3PaneTex = createRomeWindowTextures(22, 6, 5);
+      const t1PaneTex = createRomeWindowTextures(20, 5, 11);
+      const towerPaneTex = createRomeWindowTextures(16, 2, 19);
+      const gatePaneTex = createRomeWindowTextures(14, 2, 27);
+
+      const terminalGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0ea5e9,
+        emissive: 0xfef3c7,
+        emissiveMap: t3PaneTex.emissiveMap,
+        emissiveIntensity: 0.24,
+        normalMap: t3PaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.45, 0.45),
+        roughnessMap: t3PaneTex.roughnessMap,
+        roughness: 0.055,
+        metalness: 0.20,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.72,
+        envMap,
+        envMapIntensity: 2.7
+      });
+
+      const t1GlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0284c7,
+        emissive: 0xfde68a,
+        emissiveMap: t1PaneTex.emissiveMap,
+        emissiveIntensity: 0.24,
+        normalMap: t1PaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.50, 0.50),
+        roughnessMap: t1PaneTex.roughnessMap,
+        roughness: 0.05,
+        metalness: 0.22,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.03,
+        transparent: true,
+        opacity: 0.74,
+        envMap,
+        envMapIntensity: 2.8
+      });
+
+      const towerGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.18,
+        normalMap: towerPaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.28, 0.28),
+        roughness: 0.04,
+        metalness: 0.18,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.02,
+        transparent: true,
+        opacity: 0.64,
+        envMap,
+        envMapIntensity: 3.0
+      });
+
+      // Högreflekterande spröjsat glas för boardinggater och jetbryggor
+      const bridgeGlassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x1b4965,
+        emissive: 0xfde68a,
+        emissiveMap: gatePaneTex.emissiveMap,
+        emissiveIntensity: 0.24,
+        normalMap: gatePaneTex.normalMap,
+        normalScale: new THREE.Vector2(0.55, 0.55),
+        roughnessMap: gatePaneTex.roughnessMap,
+        roughness: 0.035,
+        metalness: 0.46,
+        reflectivity: 1.0,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.015,
+        transparent: true,
+        opacity: 0.78,
+        envMap,
+        envMapIntensity: 3.6
+      });
+
+      glassMaterials.push(terminalGlassMat, t1GlassMat, towerGlassMat, bridgeGlassMat);
+      nightLights.push(terminalGlassMat, t1GlassMat, towerGlassMat, bridgeGlassMat);
+
+      const pavementMat = new THREE.MeshStandardMaterial({
+        color: 0x454b55,
+        roughness: 0.86,
+        metalness: 0.05,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1
+      });
+      const shoulderMat = new THREE.MeshStandardMaterial({ color: 0x262a32, roughness: 0.90 });
+      // Romersk travertin-kalksten för terminalbaser och pelare
+      const travertineMat = new THREE.MeshStandardMaterial({ color: 0xf3ead8, roughness: 0.56 });
+      const concreteMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.54 });
+      const darkFacadeMat = new THREE.MeshStandardMaterial({ color: 0x181c22, roughness: 0.50, metalness: 0.30 });
+      const itaBlueMat = new THREE.MeshStandardMaterial({ color: 0x004793, roughness: 0.36, metalness: 0.28 });
+      const tricoloreGreenMat = new THREE.MeshStandardMaterial({ color: 0x009246, roughness: 0.42 });
+      const tricoloreRedMat = new THREE.MeshStandardMaterial({ color: 0xce2b37, roughness: 0.42 });
+      const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.58 });
+      const interiorWarmMat = new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        emissive: 0xfde68a,
+        emissiveIntensity: 0.26,
+        roughness: 0.7
+      });
+      nightLights.push(interiorWarmMat);
+
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.42, metalness: 0.48 });
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.34, metalness: 0.58 });
+      const hangarMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.46, metalness: 0.32 });
+      const steelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.55 });
+      const solarPanelMat = new THREE.MeshPhysicalMaterial({
+        color: 0x172554, roughness: 0.12, metalness: 0.82, clearcoat: 1.0, envMap, envMapIntensity: 2.0
+      });
+      glassMaterials.push(solarPanelMat);
+
+      const yellowLineMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, toneMapped: false });
+      const whiteLineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, toneMapped: false });
+      const redMarkMat = new THREE.MeshBasicMaterial({ color: 0xef4444, toneMapped: false });
+
+      // -----------------------------------------------------------------------
+      // 1. CENTRAL UPPSTÄLLNINGSPLATTA (PIAZZALE T1 / T3 / MOLO E)
+      // -----------------------------------------------------------------------
+      const centralApron = new THREE.Mesh(new THREE.BoxGeometry(92, 0.23, 86), pavementMat);
+      centralApron.position.set(1, 0.215, -6);
+      group.add(centralApron);
+
+      // -----------------------------------------------------------------------
+      // 2. TRE START- OCH LANDNINGSBANOR (16R/34L, 16L/34R & SIDVINDSBANA 07/25)
+      // -----------------------------------------------------------------------
+      const edgeBulbMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      const threshMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+      const endMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const papiWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      const papiRed = new THREE.MeshBasicMaterial({ color: 0xff3b30 });
+      const approachMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      const blueTaxiBulb = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const bulbGeo = new THREE.SphereGeometry(0.26, 6, 6);
+      const blastPadTex = createRomeBlastPadTexture();
+      const blastPadMat = new THREE.MeshStandardMaterial({ map: blastPadTex, roughness: 0.88 });
+
+      const getRunwayOffsetPoint = (rw, alongT, sideSign, offset = 0) => {
+        const cosR = Math.cos(rw.rot);
+        const sinR = Math.sin(rw.rot);
+        const distFromCenter = sideSign * (rw.width * 0.5 + offset);
+        return {
+          x: rw.ox + alongT * cosR + distFromCenter * sinR,
+          z: rw.oz - alongT * sinR + distFromCenter * cosR
+        };
+      };
+
+      for (const rw of ap.runways) {
+        const [desA, desB] = rw.id.split('/');
+        const rwTex = createRomeRunwayTexture(desA, desB);
+        const rwMat = new THREE.MeshStandardMaterial({
+          map: rwTex,
+          roughness: 0.86,
+          metalness: 0.05,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2
+        });
+
+        const rwGroup = new THREE.Group();
+        rwGroup.position.set(rw.ox, 0.22, rw.oz);
+        rwGroup.rotation.y = rw.rot;
+
+        const shoulderSlab = new THREE.Mesh(
+          new THREE.BoxGeometry(rw.length + 16.0, 0.22, rw.width + 2.8),
+          shoulderMat
+        );
+        shoulderSlab.receiveShadow = true;
+
+        const blastPadA = new THREE.Mesh(new THREE.PlaneGeometry(7.2, rw.width), blastPadMat);
+        blastPadA.rotation.x = -Math.PI * 0.5;
+        blastPadA.position.set(-rw.length * 0.5 - 3.8, 0.125, 0);
+        const blastPadB = blastPadA.clone();
+        blastPadB.rotation.z = Math.PI;
+        blastPadB.position.set(rw.length * 0.5 + 3.8, 0.125, 0);
+
+        const topPlane = new THREE.Mesh(new THREE.PlaneGeometry(rw.width, rw.length), rwMat);
+        topPlane.rotation.x = -Math.PI * 0.5;
+        topPlane.rotation.z = Math.PI * 0.5;
+        topPlane.position.y = 0.135;
+        topPlane.receiveShadow = true;
+        topPlane.renderOrder = 2;
+
+        rwGroup.add(shoulderSlab, blastPadA, blastPadB, topPlane);
+
+        const halfL = rw.length * 0.5;
+        const halfW = rw.width * 0.5 + 0.45;
+        for (let x = -halfL + 2; x <= halfL - 2; x += 5.0) {
+          const l1 = new THREE.Mesh(bulbGeo, edgeBulbMat);
+          l1.position.set(x, 0.30, -halfW);
+          const l2 = new THREE.Mesh(bulbGeo, edgeBulbMat);
+          l2.position.set(x, 0.30, halfW);
+          rwGroup.add(l1, l2);
+        }
+        for (let z = -halfW + 0.5; z <= halfW - 0.5; z += 1.1) {
+          const t1 = new THREE.Mesh(bulbGeo, threshMat);
+          t1.position.set(-halfL - 0.2, 0.30, z);
+          const t2 = new THREE.Mesh(bulbGeo, endMat);
+          t2.position.set(halfL + 0.2, 0.30, z);
+          rwGroup.add(t1, t2);
+        }
+        for (let i = 0; i < 4; i++) {
+          const pA = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.45), i < 2 ? papiWhite : papiRed);
+          pA.position.set(-halfL + 12, 0.32, halfW + 1.5 + i * 0.85);
+          const pB = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.32, 0.45), i < 2 ? papiWhite : papiRed);
+          pB.position.set(halfL - 12, 0.32, -halfW - 1.5 - i * 0.85);
+          rwGroup.add(pA, pB);
+        }
+        for (let d = 9; d <= 34; d += 3.8) {
+          const barWidth = Math.abs(d - 20) < 2.5 ? 5.6 : 2.1;
+          for (let bz = -barWidth * 0.5; bz <= barWidth * 0.5; bz += 0.95) {
+            const b1 = new THREE.Mesh(bulbGeo, approachMat);
+            b1.position.set(-halfL - d, 0.42, bz);
+            const b2 = new THREE.Mesh(bulbGeo, approachMat);
+            b2.position.set(halfL + d, 0.42, bz);
+            rwGroup.add(b1, b2);
+          }
+        }
+        group.add(rwGroup);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3. PARALLELLTAXIBANOR (ALPHA, BRAVO, DELTA, CHARLIE) & RAPID-EXIT TAXIWAYS
+      // -----------------------------------------------------------------------
+      const taxiSegments = [];
+      const runwayHoldMarkings = [];
+
+      const addTaxiSegment = (x1, z1, x2, z2, width = 7.6, withLights = true, flareEnds = true) => {
+        const dx = x2 - x1;
+        const dz = z2 - z1;
+        const length = Math.hypot(dx, dz);
+        if (length < 0.6) return;
+        taxiSegments.push({ x1, z1, x2, z2, width, withLights, flareEnds });
+        LIRF_TAXI_SEGS.push({ x1, z1, x2, z2, width });
+
+        const rot = Math.atan2(dx, dz);
+        const cx = (x1 + x2) * 0.5;
+        const cz = (z1 + z2) * 0.5;
+        const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.22, length), pavementMat);
+        baseMesh.position.set(cx, 0.22, cz);
+        baseMesh.rotation.y = rot;
+        group.add(baseMesh);
+
+        if (flareEnds) {
+          const filletGeo = new THREE.CylinderGeometry(width * 0.5, width * 0.5, 0.22, 16);
+          const f1 = new THREE.Mesh(filletGeo, pavementMat);
+          f1.position.set(x1, 0.22, z1);
+          const f2 = new THREE.Mesh(filletGeo, pavementMat);
+          f2.position.set(x2, 0.22, z2);
+          group.add(f1, f2);
+        }
+      };
+
+      const rwWest = ap.runways[0];  // 16R/34L (ox = -66)
+      const rwEast = ap.runways[1];  // 16L/34R (ox = +68)
+      const rwSouth = ap.runways[2]; // 07/25   (oz = +68)
+
+      // Parallelltaxibanor öster om Bana 16R/34L (Alpha x = -53, Bravo x = -45)
+      addTaxiSegment(-53, -72, -53, 55, 7.6);
+      addTaxiSegment(-45, -72, -45, 55, 7.6);
+
+      // Parallelltaxibanor väster om Bana 16L/34R (Delta x = 55, Charlie x = 47)
+      addTaxiSegment(55, -72, 55, 55, 7.6);
+      addTaxiSegment(47, -72, 47, 55, 7.6);
+
+      // Parallelltaxibanor norr om Bana 07/25 (November z = 55, Tango z = 48)
+      addTaxiSegment(-62, 55, 64, 55, 7.6);
+      addTaxiSegment(-53, 48, 55, 48, 7.4);
+
+      // Norra ringtaxibanan bakom ENAV-tornet och bränsledepån (z = -68)
+      addTaxiSegment(-53, -68, 55, -68, 7.4);
+
+      // Taxikorridorer mellan Molo E, Pir D, Terminal 3 & Terminal 1
+      addTaxiSegment(-16, -48, -16, 48, 7.2);
+      addTaxiSegment(4, -48, 4, 48, 7.4);
+      addTaxiSegment(36, -48, 36, 48, 7.2);
+      addTaxiSegment(-45, -32, 47, -32, 7.2);
+      addTaxiSegment(-45, 28, 47, 28, 7.2);
+
+      // Tvärlänkar mellan parallelltaxibanorna
+      for (const tz of [-62, -22, 16, 42]) {
+        addTaxiSegment(-53, tz, -45, tz, 6.8, false);
+        addTaxiSegment(47, tz, 55, tz, 6.8, false);
+      }
+
+      // Sneda snabbavfarter (Rapid Exit Taxiways) till samtliga tre banor
+      const addRunwayExit = (rw, alongT, sideSign, exitAngleOffset = 0, dist = 8.4) => {
+        const edgePt = getRunwayOffsetPoint(rw, alongT, sideSign, 0);
+        const startPt = getRunwayOffsetPoint(rw, alongT, sideSign - 0.28 * sideSign, 0);
+        const taxiPt = getRunwayOffsetPoint(rw, alongT + exitAngleOffset, sideSign, dist);
+        addTaxiSegment(startPt.x, startPt.z, taxiPt.x, taxiPt.z, 7.2, false, true);
+
+        const mx = (edgePt.x + taxiPt.x) * 0.5;
+        const mz = (edgePt.z + taxiPt.z) * 0.5;
+        const rot = Math.atan2(taxiPt.x - startPt.x, taxiPt.z - startPt.z);
+        runwayHoldMarkings.push({ x: mx, z: mz, rot, width: 6.2 });
+      };
+
+      for (const t of [-58, -28, 4, 34, 58]) {
+        const offset = Math.abs(t) > 54 ? 0 : (t > 0 ? -5.0 : 5.0);
+        addRunwayExit(rwWest, t, 1, offset, 8.4);
+        addRunwayExit(rwEast, t, -1, offset, 8.4);
+      }
+
+      for (const t of [-54, -22, 14, 48]) {
+        const offset = Math.abs(t) > 46 ? 0 : (t > 0 ? -4.8 : 4.8);
+        addRunwayExit(rwSouth, t, -1, offset, 8.4);
+      }
+
+      // -----------------------------------------------------------------------
+      // 3B. SÖMLÖS TOPPYTA FÖR ALLA TAXIBANOR & PLATTOR (INGA SKARVAR / Z-FIGHTING)
+      // -----------------------------------------------------------------------
+      (function buildSeamlessRomeTaxiSurface() {
+        const minX = -96, maxX = 96;
+        const minZ = -90, maxZ = 90;
+        const spanW = maxX - minX;
+        const spanD = maxZ - minZ;
+        const texSize = 2048;
+        const scaleX = texSize / spanW;
+        const scaleZ = texSize / spanD;
+        const scaleAvg = (scaleX + scaleZ) * 0.5;
+        const toX = (wx) => (wx - minX) * scaleX;
+        const toZ = (wz) => (wz - minZ) * scaleZ;
+        const toPx = (wLen) => wLen * scaleAvg;
+
+        const surfCanvas = document.createElement('canvas');
+        surfCanvas.width = texSize;
+        surfCanvas.height = texSize;
+        const ctx = surfCanvas.getContext('2d');
+
+        const fillRoundRect = (cx, cz, w, d, r) => {
+          const x = toX(cx - w * 0.5);
+          const y = toZ(cz - d * 0.5);
+          const rw = w * scaleX;
+          const rh = d * scaleZ;
+          const rr = Math.min(toPx(r), rw * 0.5, rh * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(x + rr, y);
+          ctx.arcTo(x + rw, y, x + rw, y + rh, rr);
+          ctx.arcTo(x + rw, y + rh, x, y + rh, rr);
+          ctx.arcTo(x, y + rh, x, y, rr);
+          ctx.arcTo(x, y, x + rw, y, rr);
+          ctx.closePath();
+          ctx.fill();
+        };
+
+        // Pass 1: Yttre kant runt plattor och taxibanor
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.fillStyle = '#383e47';
+        ctx.strokeStyle = '#383e47';
+        fillRoundRect(1, -6, 92, 86, 2.6);
+
+        for (const seg of taxiSegments) {
+          ctx.lineWidth = toPx(seg.width + 0.45);
+          ctx.beginPath();
+          ctx.moveTo(toX(seg.x1), toZ(seg.z1));
+          ctx.lineTo(toX(seg.x2), toZ(seg.z2));
+          ctx.stroke();
+        }
+
+        // Pass 2: Gula streckade sidolinjer
+        const sideLineThickness = 0.28;
+        const sideInset = 0.34;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = toPx(sideLineThickness);
+        ctx.lineCap = 'butt';
+        ctx.setLineDash([toPx(1.85), toPx(1.35)]);
+
+        for (const seg of taxiSegments) {
+          const dx = seg.x2 - seg.x1;
+          const dz = seg.z2 - seg.z1;
+          const len = Math.hypot(dx, dz);
+          if (len < 0.6) continue;
+          const ux = dx / len;
+          const uz = dz / len;
+          const nx = -uz;
+          const nz = ux;
+          const sideOffset = seg.width * 0.5 - sideInset;
+          const ext = seg.width * 0.35;
+
+          for (const side of [-1, 1]) {
+            const ox = nx * side * sideOffset;
+            const oz = nz * side * sideOffset;
+            ctx.beginPath();
+            ctx.moveTo(toX(seg.x1 - ux * ext + ox), toZ(seg.z1 - uz * ext + oz));
+            ctx.lineTo(toX(seg.x2 + ux * ext + ox), toZ(seg.z2 + uz * ext + oz));
+            ctx.stroke();
+          }
+        }
+
+        // Pass 3: Inre asfaltsyta
+        ctx.setLineDash([]);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.fillStyle = '#454b55';
+        ctx.strokeStyle = '#454b55';
+        fillRoundRect(1, -6, 91.1, 85.1, 2.2);
+
+        for (const seg of taxiSegments) {
+          ctx.lineWidth = toPx(seg.width - (sideInset + sideLineThickness * 0.5) * 2 + 0.04);
+          ctx.beginPath();
+          ctx.moveTo(toX(seg.x1), toZ(seg.z1));
+          ctx.lineTo(toX(seg.x2), toZ(seg.z2));
+          ctx.stroke();
+        }
+
+        // Pass 4: Gula centrumlinjer
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = toPx(0.22);
+        for (const seg of taxiSegments) {
+          ctx.beginPath();
+          ctx.moveTo(toX(seg.x1), toZ(seg.z1));
+          ctx.lineTo(toX(seg.x2), toZ(seg.z2));
+          ctx.stroke();
+        }
+
+        // Pass 5: Väntlinjer (Hold-short) före de tre banorna
+        ctx.lineCap = 'butt';
+        for (const hm of runwayHoldMarkings) {
+          ctx.save();
+          ctx.translate(toX(hm.x), toZ(hm.z));
+          ctx.rotate(-hm.rot);
+          const hw = toPx(hm.width * 0.5);
+          ctx.strokeStyle = '#facc15';
+          ctx.lineWidth = toPx(0.22);
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(-hw, -toPx(0.22));
+          ctx.lineTo(hw, -toPx(0.22));
+          ctx.stroke();
+
+          ctx.setLineDash([toPx(0.65), toPx(0.55)]);
+          ctx.beginPath();
+          ctx.moveTo(-hw, toPx(0.22));
+          ctx.lineTo(hw, toPx(0.22));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Pass 6: Klipp ut landningsbanorna ur taxilagret
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = '#000000';
+        for (const rw of ap.runways) {
+          ctx.save();
+          ctx.translate(toX(rw.ox), toZ(rw.oz));
+          ctx.rotate(-rw.rot);
+          const rwPxL = toPx(rw.length + 14.5);
+          const rwPxW = toPx(rw.width + 0.2);
+          ctx.fillRect(-rwPxL * 0.5, -rwPxW * 0.5, rwPxL, rwPxW);
+          ctx.restore();
+        }
+        ctx.restore();
+
+        const taxiSurfaceTex = new THREE.CanvasTexture(surfCanvas);
+        taxiSurfaceTex.anisotropy = 8;
+        taxiSurfaceTex.needsUpdate = true;
+
+        const taxiSurfaceMat = new THREE.MeshStandardMaterial({
+          map: taxiSurfaceTex,
+          transparent: true,
+          alphaTest: 0.08,
+          roughness: 0.86,
+          metalness: 0.05,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1
+        });
+
+        const taxiSurfaceMesh = new THREE.Mesh(new THREE.PlaneGeometry(spanW, spanD), taxiSurfaceMat);
+        taxiSurfaceMesh.rotation.x = -Math.PI * 0.5;
+        taxiSurfaceMesh.position.set((minX + maxX) * 0.5, 0.352, (minZ + maxZ) * 0.5);
+        taxiSurfaceMesh.receiveShadow = true;
+        taxiSurfaceMesh.renderOrder = 1;
+        group.add(taxiSurfaceMesh);
+
+        // Blå taxibelysning längs taxibanorna
+        for (const seg of taxiSegments) {
+          if (!seg.withLights) continue;
+          const dx = seg.x2 - seg.x1;
+          const dz = seg.z2 - seg.z1;
+          const length = Math.hypot(dx, dz);
+          if (length < 14) continue;
+          const rot = Math.atan2(dx, dz);
+          const nx = Math.cos(rot) * (seg.width * 0.5 + 0.18);
+          const nz = -Math.sin(rot) * (seg.width * 0.5 + 0.18);
+          const steps = Math.floor(length / 11);
+          for (let s = 1; s < steps; s++) {
+            const t = s / steps;
+            const px = seg.x1 + dx * t;
+            const pz = seg.z1 + dz * t;
+            for (const side of [-1, 1]) {
+              const bulb = new THREE.Mesh(bulbGeo, blueTaxiBulb);
+              bulb.scale.setScalar(0.60);
+              bulb.position.set(px + nx * side, 0.37, pz + nz * side);
+              group.add(bulb);
+            }
+          }
+        }
+      })();
+
+      // -----------------------------------------------------------------------
+      // 4. ARKITEKTONISKA LANDMÄRKEN: TERMINAL 3, MOLO E, TERMINAL 1 & ENAV TORN
+      // -----------------------------------------------------------------------
+      const structStart = group.children.length;
+
+      // 4A. TERMINAL 3 AVANCORPO (Ikonisk välvd glas- & travertinhall)
+      const t3Group = new THREE.Group();
+      t3Group.position.set(-14, 0.35, -22);
+
+      const t3Base = new THREE.Mesh(new THREE.BoxGeometry(25.6, 2.4, 13.0), travertineMat);
+      t3Base.position.y = 1.2;
+      const t3Inner = new THREE.Mesh(new THREE.BoxGeometry(25.0, 4.6, 12.4), interiorWarmMat);
+      t3Inner.position.y = 4.7;
+      const t3Glass = new THREE.Mesh(new THREE.BoxGeometry(26.0, 4.8, 13.5), terminalGlassMat);
+      t3Glass.position.y = 4.7;
+
+      // Välvt romerskt glas- och ståltak över Terminal 3 Avancorpo
+      const t3Vault = new THREE.Mesh(
+        new THREE.CylinderGeometry(7.2, 7.2, 26.8, 24, 1, false, -Math.PI * 0.38, Math.PI * 0.76),
+        roofMat
+      );
+      t3Vault.rotation.z = Math.PI * 0.5;
+      t3Vault.scale.set(1, 0.36, 1);
+      t3Vault.position.y = 7.0;
+
+      t3Group.add(t3Base, t3Inner, t3Glass, t3Vault);
+
+      // Takbågar & travertinpelare längs Terminal 3
+      for (let rx = -12; rx <= 12; rx += 3.0) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 14.4), ribMat);
+        rib.position.set(rx, 9.45, 0);
+        t3Group.add(rib);
+
+        for (const sideZ of [-1, 1]) {
+          const col = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.34, 7.2, 10), travertineMat);
+          col.position.set(rx, 3.6, sideZ * 6.9);
+          t3Group.add(col);
+        }
+      }
+
+      // Upphöjd avgångsviadukt på norra sidan av Terminal 3
+      const t3Viaduct = new THREE.Mesh(new THREE.BoxGeometry(25.5, 0.45, 3.4), travertineMat);
+      t3Viaduct.position.set(0, 3.7, -8.8);
+      t3Group.add(t3Viaduct);
+      for (let vx = -11; vx <= 11; vx += 5.5) {
+        const vCol = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 3.7, 10), travertineMat);
+        vCol.position.set(vx, 1.85, -8.8);
+        t3Group.add(vCol);
+      }
+
+      const t3Sign = new THREE.Mesh(
+        new THREE.BoxGeometry(15.5, 1.7, 0.32),
+        new THREE.MeshBasicMaterial({
+          map: createRomeSignTexture('#003570', '#ffffff', 'ROMA FIUMICINO', 'TERMINAL 3 · LEONARDO DA VINCI'),
+          toneMapped: false
+        })
+      );
+      t3Sign.position.set(0, 8.6, -7.1);
+      t3Sign.rotation.y = Math.PI;
+      t3Group.add(t3Sign);
+
+      group.add(t3Group);
+
+      // 4B. MOLO E (Internationell satellitpir) & PIR D
+      const moloEGroup = new THREE.Group();
+      moloEGroup.position.set(-28, 0.35, -2);
+
+      const moloEBase = new THREE.Mesh(new THREE.BoxGeometry(7.2, 2.0, 25.8), travertineMat);
+      moloEBase.position.y = 1.0;
+      const moloEInner = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.4, 25.2), interiorWarmMat);
+      moloEInner.position.y = 3.7;
+      const moloEGlass = new THREE.Mesh(new THREE.BoxGeometry(7.6, 3.6, 26.0), terminalGlassMat);
+      moloEGlass.position.y = 3.7;
+      const moloERoof = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.72, 26.6), roofMat);
+      moloERoof.position.y = 5.85;
+
+      // Solpaneler på Molo E:s tak
+      const moloESolar = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 22.0), solarPanelMat);
+      moloESolar.position.y = 6.26;
+
+      // Inglasad förbindelsegång mellan Terminal 3 och Molo E
+      const linkBridge = new THREE.Mesh(new THREE.BoxGeometry(5.4, 2.2, 4.2), bridgeGlassMat);
+      linkBridge.position.set(5.2, 4.2, -13.2);
+      const linkDeck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.5, 4.4), travertineMat);
+      linkDeck.position.set(5.2, 2.85, -13.2);
+
+      const moloESign = new THREE.Mesh(
+        new THREE.BoxGeometry(9.6, 1.3, 0.25),
+        new THREE.MeshBasicMaterial({
+          map: createRomeSignTexture('#003570', '#ffffff', 'MOLO E', 'IMBARCO INTERNAZIONALE'),
+          toneMapped: false
+        })
+      );
+      moloESign.rotation.y = -Math.PI * 0.5;
+      moloESign.position.set(-3.9, 6.8, 0);
+
+      moloEGroup.add(moloEBase, moloEInner, moloEGlass, moloERoof, moloESolar, linkBridge, linkDeck, moloESign);
+      group.add(moloEGroup);
+
+      // Pir D (Södra avgångspiren)
+      const pirDGroup = new THREE.Group();
+      pirDGroup.position.set(-14, 0.35, 14);
+      const pirDBase = new THREE.Mesh(new THREE.BoxGeometry(23.8, 1.9, 7.0), travertineMat);
+      pirDBase.position.y = 0.95;
+      const pirDInner = new THREE.Mesh(new THREE.BoxGeometry(23.2, 3.1, 6.6), interiorWarmMat);
+      pirDInner.position.y = 3.45;
+      const pirDGlass = new THREE.Mesh(new THREE.BoxGeometry(24.0, 3.3, 7.4), t1GlassMat);
+      pirDGlass.position.y = 3.45;
+      const pirDRoof = new THREE.Mesh(new THREE.BoxGeometry(24.6, 0.68, 8.0), roofMat);
+      pirDRoof.position.y = 5.42;
+      pirDGroup.add(pirDBase, pirDInner, pirDGlass, pirDRoof);
+      group.add(pirDGroup);
+
+      // 4C. TERMINAL 1 & PIR B (ITA AIRWAYS SCHENGEN HUB)
+      const t1Group = new THREE.Group();
+      t1Group.position.set(20, 0.35, -22);
+
+      const t1Base = new THREE.Mesh(new THREE.BoxGeometry(23.6, 2.3, 12.2), travertineMat);
+      t1Base.position.y = 1.15;
+      const t1Inner = new THREE.Mesh(new THREE.BoxGeometry(23.0, 4.1, 11.6), interiorWarmMat);
+      t1Inner.position.y = 4.35;
+      const t1Glass = new THREE.Mesh(new THREE.BoxGeometry(24.0, 4.3, 12.5), t1GlassMat);
+      t1Glass.position.y = 4.35;
+      const t1Roof = new THREE.Mesh(new THREE.BoxGeometry(24.8, 0.85, 13.4), roofMat);
+      t1Roof.position.y = 6.9;
+
+      t1Group.add(t1Base, t1Inner, t1Glass, t1Roof);
+
+      // Takfönster & travertinpelare längs Terminal 1
+      for (let sx = -9; sx <= 9; sx += 4.5) {
+        const skylight = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.42, 10.6), bridgeGlassMat);
+        skylight.position.set(sx, 7.5, 0);
+        t1Group.add(skylight);
+      }
+
+      const t1Sign = new THREE.Mesh(
+        new THREE.BoxGeometry(14.0, 1.55, 0.30),
+        new THREE.MeshBasicMaterial({
+          map: createRomeSignTexture('#004793', '#ffffff', 'TERMINAL 1', 'ITA AIRWAYS · SCHENGEN HUB'),
+          toneMapped: false
+        })
+      );
+      t1Sign.position.set(0, 8.3, -6.5);
+      t1Sign.rotation.y = Math.PI;
+      t1Group.add(t1Sign);
+
+      // Pir B (Sydlig pir från Terminal 1)
+      const pirBBase = new THREE.Mesh(new THREE.BoxGeometry(6.4, 1.9, 21.8), travertineMat);
+      pirBBase.position.set(6, 0.95, 19);
+      const pirBInner = new THREE.Mesh(new THREE.BoxGeometry(6.0, 3.0, 21.2), interiorWarmMat);
+      pirBInner.position.set(6, 3.4, 19);
+      const pirBGlass = new THREE.Mesh(new THREE.BoxGeometry(6.8, 3.2, 22.0), t1GlassMat);
+      pirBGlass.position.set(6, 3.4, 19);
+      const pirBRoof = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.65, 22.6), roofMat);
+      pirBRoof.position.set(6, 5.3, 19);
+
+      t1Group.add(pirBBase, pirBInner, pirBGlass, pirBRoof);
+      group.add(t1Group);
+
+      // 4D. ENAV TORRE DI CONTROLLO (ROM FIUMICINO FLYGLEDARTORN)
+      const towerGroup = new THREE.Group();
+      towerGroup.position.set(-6, 0.35, -40);
+
+      const atcBase = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.3, 9.0), travertineMat);
+      atcBase.position.y = 1.65;
+      const atcBaseGlass = new THREE.Mesh(new THREE.BoxGeometry(9.3, 1.15, 9.3), t1GlassMat);
+      atcBaseGlass.position.y = 2.05;
+      towerGroup.add(atcBase, atcBaseGlass);
+
+      // Slankt koniskt tornrör med skulpturala ribbor
+      const shaftH = 15.6;
+      const towerShaft = new THREE.Mesh(new THREE.CylinderGeometry(1.42, 1.92, shaftH, 20), travertineMat);
+      towerShaft.position.y = 3.3 + shaftH * 0.5;
+      towerGroup.add(towerShaft);
+
+      for (let f = 0; f < 6; f++) {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.24, shaftH, 3.9), steelMat);
+        fin.position.y = 3.3 + shaftH * 0.5;
+        fin.rotation.y = (f * Math.PI) / 3;
+        towerGroup.add(fin);
+      }
+
+      const cabY = 3.3 + shaftH;
+      const cabFlare = new THREE.Mesh(new THREE.CylinderGeometry(3.45, 1.65, 1.5, 16), darkFacadeMat);
+      cabFlare.position.y = cabY + 0.75;
+      const cabBalcony = new THREE.Mesh(new THREE.CylinderGeometry(3.9, 3.6, 0.46, 16), travertineMat);
+      cabBalcony.position.y = cabY + 1.72;
+      const cabCore = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 1.95, 2.2, 16), interiorWarmMat);
+      cabCore.position.y = cabY + 3.0;
+      const cabGlass = new THREE.Mesh(new THREE.CylinderGeometry(4.0, 3.35, 2.35, 16), towerGlassMat);
+      cabGlass.position.y = cabY + 3.05;
+      const cabRoof = new THREE.Mesh(new THREE.CylinderGeometry(4.3, 4.0, 0.60, 16), darkFacadeMat);
+      cabRoof.position.y = cabY + 4.52;
+
+      const smrRadar = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.45, 0.35), concreteMat);
+      smrRadar.position.y = cabY + 5.15;
+      radarDishes.push(smrRadar);
+
+      const beacon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+      );
+      beacon.position.set(2.0, cabY + 5.25, 1.3);
+      beacons.push(beacon);
+
+      towerGroup.add(cabFlare, cabBalcony, cabCore, cabGlass, cabRoof, smrRadar, beacon);
+      group.add(towerGroup);
+
+      // 4E. VIGILI DEL FUOCO (BRANDSTATION ARFF)
+      const fireStation = new THREE.Mesh(
+        new THREE.BoxGeometry(11.5, 4.6, 7.0),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.55 })
+      );
+      fireStation.position.set(-26, 2.65, -42);
+      const fireRoof = new THREE.Mesh(new THREE.BoxGeometry(12.1, 0.58, 7.6), roofMat);
+      fireRoof.position.set(-26, 5.2, -42);
+      group.add(fireStation, fireRoof);
+
+      // 4F. ITA AIRWAYS ZONA TECNICA HANGARER
+      const buildItaHangar = (hx, hz, w, d, h, title) => {
+        const hg = new THREE.Group();
+        hg.position.set(hx, 0.35, hz);
+
+        const wallBack = new THREE.Mesh(new THREE.BoxGeometry(0.6, h, d), hangarMat);
+        wallBack.position.set(w * 0.5 - 0.3, h * 0.5, 0);
+        const wallNorth = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.6), hangarMat);
+        wallNorth.position.set(0, h * 0.5, -d * 0.5 + 0.3);
+        const wallSouth = wallNorth.clone();
+        wallSouth.position.set(0, h * 0.5, d * 0.5 - 0.3);
+
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.8, 0.9, d + 0.8), travertineMat);
+        roof.position.set(0, h + 0.45, 0);
+
+        // ITA Airways azurblå & italiensk Tricolore-bård
+        const itaBand = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.80, d + 0.95), itaBlueMat);
+        itaBand.position.set(-w * 0.5 - 0.1, h - 0.32, 0);
+        const triG = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, (d + 0.95) / 3), tricoloreGreenMat);
+        triG.position.set(-w * 0.5 - 0.12, h - 0.86, -(d + 0.95) / 3);
+        const triW = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, (d + 0.95) / 3), concreteMat);
+        triW.position.set(-w * 0.5 - 0.12, h - 0.86, 0);
+        const triR = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.24, (d + 0.95) / 3), tricoloreRedMat);
+        triR.position.set(-w * 0.5 - 0.12, h - 0.86, (d + 0.95) / 3);
+
+        const warmGlow = new THREE.MeshStandardMaterial({
+          color: 0xfef3c7,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.30,
+          roughness: 0.4
+        });
+        nightLights.push(warmGlow);
+        const interior = new THREE.Mesh(new THREE.PlaneGeometry(d - 1.4, h - 0.8), warmGlow);
+        interior.rotation.y = -Math.PI * 0.5;
+        interior.position.set(-w * 0.5 + 0.8, h * 0.5, 0);
+
+        const doorN = new THREE.Mesh(new THREE.BoxGeometry(0.35, h - 0.4, d * 0.26), steelMat);
+        doorN.position.set(-w * 0.5 + 0.2, (h - 0.4) * 0.5, -d * 0.35);
+        const doorS = doorN.clone();
+        doorS.position.set(-w * 0.5 + 0.2, (h - 0.4) * 0.5, d * 0.35);
+
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(0.25, 1.45, d * 0.78),
+          new THREE.MeshBasicMaterial({
+            map: createRomeSignTexture('#004793', '#ffffff', title),
+            toneMapped: false
+          })
+        );
+        sign.rotation.y = -Math.PI * 0.5;
+        sign.position.set(-w * 0.5, h + 1.45, 0);
+
+        hg.add(wallBack, wallNorth, wallSouth, roof, itaBand, triG, triW, triR, interior, doorN, doorS, sign);
+        group.add(hg);
+      };
+
+      buildItaHangar(82, 24, 18, 16, 9.6, 'ITA AIRWAYS · ZONA TECNICA');
+      buildItaHangar(82, 42, 16, 14, 8.6, 'FIUMICINO WIDEBODY BASE');
+
+      // 4G. VÄSTRA FLYGBRÄNSLEDEPÅN & TEKNISKT SERVICEGARAGE
+      if (ap.serviceLocal) {
+        const fg = new THREE.Group();
+        fg.position.set(ap.serviceLocal.fuel.x, 0.35, ap.serviceLocal.fuel.z);
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(17, 0.9, 11.5), travertineMat);
+        canopy.position.y = 4.8;
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(17.4, 0.62, 11.9), itaBlueMat);
+        fascia.position.y = 4.42;
+        fg.add(canopy, fascia);
+        for (const px of [-6.5, 6.5]) {
+          for (const pz of [-4.2, 4.2]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 4.4, 0.5), darkFacadeMat);
+            post.position.set(px, 2.2, pz);
+            fg.add(post);
+          }
+        }
+        group.add(fg);
+      }
+
+      // 4H. VINDSTRUTAR LÄNGS BANORNA
+      for (const [wx, wz] of [[-58, -58], [58, -58], [-38, 60]]) {
+        const sockPole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 4.5, 8), concreteMat);
+        sockPole.position.set(wx, 2.6, wz);
+        const sock = new THREE.Mesh(
+          new THREE.ConeGeometry(0.45, 2.2, 10, 1, true),
+          new THREE.MeshStandardMaterial({ color: 0xf97316, side: THREE.DoubleSide })
+        );
+        sock.rotation.z = -Math.PI * 0.42;
+        sock.position.set(wx + 1.0, 4.6, wz);
+        windsocks.push(sock);
+        group.add(sockPole, sock);
+      }
+
+      for (let i = structStart; i < group.children.length; i++) {
+        group.children[i].traverse((o) => {
+          o.userData.struct = true;
+        });
+      }
+
+      // -----------------------------------------------------------------------
+      // 5. DETALJERADE BOARDINGGATER & JETBRYGGOR MED SPRÖJSADE RUTOR
+      // -----------------------------------------------------------------------
+      const frameMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.34,
+        metalness: 0.68
+      });
+      const rubberBellowsMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.85,
+        metalness: 0.10
+      });
+      const gateBeaconMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+      /**
+       * Bygger en detaljerad boardinggate med gate-lounge, teleskopisk jetbrygga
+       * med fönsterposter (mullions), spegelblanka reflekterande rutor, 12-kantig
+       * glasrotunda, stödben med hjulboggi och dockningsbälg.
+       */
+      const buildDetailedAirbridgeGate = ({
+        wallX,
+        wallZ,
+        rotY = 0,
+        length = 5.0,
+        standCode = 'GATE E11',
+        subLabel = 'MOLO E · LIRF',
+        withLoungeNode = true
+      }) => {
+        const gateRoot = new THREE.Group();
+        gateRoot.position.set(wallX, 0, wallZ);
+        gateRoot.rotation.y = rotY;
+
+        // 1) Inglasad Gate-lounge vid terminalväggen
+        const nodeLen = withLoungeNode ? 1.8 : 0.65;
+        const nodeW = withLoungeNode ? 4.3 : 3.0;
+        if (withLoungeNode) {
+          const nodeBase = new THREE.Mesh(new THREE.BoxGeometry(nodeLen, 2.95, nodeW), travertineMat);
+          nodeBase.position.set(nodeLen * 0.5, 1.48, 0);
+
+          const nodeInterior = new THREE.Mesh(
+            new THREE.BoxGeometry(nodeLen - 0.35, 1.75, nodeW - 0.45),
+            interiorWarmMat
+          );
+          nodeInterior.position.set(nodeLen * 0.5, 3.95, 0);
+
+          const nodeGlass = new THREE.Mesh(
+            new THREE.BoxGeometry(nodeLen, 1.88, nodeW),
+            bridgeGlassMat
+          );
+          nodeGlass.position.set(nodeLen * 0.5, 3.98, 0);
+
+          const nodeRoof = new THREE.Mesh(
+            new THREE.BoxGeometry(nodeLen + 0.35, 0.34, nodeW + 0.45),
+            ribMat
+          );
+          nodeRoof.position.set(nodeLen * 0.5, 5.08, 0);
+
+          for (const sideZ of [-nodeW * 0.5, nodeW * 0.5]) {
+            for (const px of [0.25, nodeLen * 0.5, nodeLen - 0.15]) {
+              const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.92, 0.12), frameMat);
+              mullion.position.set(px, 3.98, sideZ);
+              gateRoot.add(mullion);
+            }
+            const transom = new THREE.Mesh(new THREE.BoxGeometry(nodeLen + 0.05, 0.08, 0.12), frameMat);
+            transom.position.set(nodeLen * 0.5, 4.18, sideZ);
+            gateRoot.add(transom);
+          }
+          for (const fz of [-nodeW * 0.48, -nodeW * 0.24, 0, nodeW * 0.24, nodeW * 0.48]) {
+            const frontMullion = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.92, 0.10), frameMat);
+            frontMullion.position.set(nodeLen, 3.98, fz);
+            gateRoot.add(frontMullion);
+          }
+
+          gateRoot.add(nodeBase, nodeInterior, nodeGlass, nodeRoof);
+        }
+
+        // 2) Teleskopisk inglasad jetbrygga
+        const bridgeStart = nodeLen;
+        const bridgeEnd = length;
+        const bridgeSpan = Math.max(2.1, bridgeEnd - bridgeStart);
+        const innerSpan = bridgeSpan * 0.54;
+        const outerSpan = bridgeSpan * 0.52;
+
+        const innerMid = bridgeStart + innerSpan * 0.5;
+        const innerFloor = new THREE.Mesh(new THREE.BoxGeometry(innerSpan, 0.28, 2.45), travertineMat);
+        innerFloor.position.set(innerMid, 3.24, 0);
+        const innerCarpet = new THREE.Mesh(new THREE.BoxGeometry(innerSpan - 0.1, 0.06, 1.85), interiorWarmMat);
+        innerCarpet.position.set(innerMid, 3.41, 0);
+        const innerRoof = new THREE.Mesh(new THREE.BoxGeometry(innerSpan, 0.28, 2.75), ribMat);
+        innerRoof.position.set(innerMid, 4.96, 0);
+        const innerGlass = new THREE.Mesh(new THREE.BoxGeometry(innerSpan, 1.48, 2.55), bridgeGlassMat);
+        innerGlass.position.set(innerMid, 4.10, 0);
+        gateRoot.add(innerFloor, innerCarpet, innerRoof, innerGlass);
+
+        const outerMid = bridgeEnd - outerSpan * 0.5;
+        const outerFloor = new THREE.Mesh(new THREE.BoxGeometry(outerSpan, 0.30, 2.72), travertineMat);
+        outerFloor.position.set(outerMid, 3.22, 0);
+        const outerRoof = new THREE.Mesh(new THREE.BoxGeometry(outerSpan, 0.30, 3.04), ribMat);
+        outerRoof.position.set(outerMid, 5.02, 0);
+        const outerGlass = new THREE.Mesh(new THREE.BoxGeometry(outerSpan, 1.54, 2.84), bridgeGlassMat);
+        outerGlass.position.set(outerMid, 4.12, 0);
+        gateRoot.add(outerFloor, outerRoof, outerGlass);
+
+        const paneCount = Math.max(4, Math.round(bridgeSpan / 0.85));
+        for (let i = 0; i <= paneCount; i++) {
+          const fx = bridgeStart + (i / paneCount) * bridgeSpan;
+          const isOuter = fx >= bridgeEnd - outerSpan;
+          const halfZ = isOuter ? 1.43 : 1.29;
+          const paneH = isOuter ? 1.56 : 1.50;
+          for (const side of [-1, 1]) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, paneH, 0.11), frameMat);
+            post.position.set(fx, 4.11, side * halfZ);
+            gateRoot.add(post);
+          }
+        }
+        for (const side of [-1, 1]) {
+          const midRailIn = new THREE.Mesh(new THREE.BoxGeometry(innerSpan, 0.07, 0.10), frameMat);
+          midRailIn.position.set(innerMid, 4.24, side * 1.29);
+          const midRailOut = new THREE.Mesh(new THREE.BoxGeometry(outerSpan, 0.07, 0.10), frameMat);
+          midRailOut.position.set(outerMid, 4.26, side * 1.43);
+          gateRoot.add(midRailIn, midRailOut);
+        }
+
+        // 3) 12-kantig panoramarotunda
+        const rotundaBase = new THREE.Mesh(new THREE.CylinderGeometry(1.48, 1.48, 0.42, 16), travertineMat);
+        rotundaBase.position.set(bridgeEnd, 3.22, 0);
+        const rotundaCore = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 1.52, 12), interiorWarmMat);
+        rotundaCore.position.set(bridgeEnd, 4.12, 0);
+        const rotundaGlass = new THREE.Mesh(new THREE.CylinderGeometry(1.52, 1.52, 1.58, 12), bridgeGlassMat);
+        rotundaGlass.position.set(bridgeEnd, 4.14, 0);
+        const rotundaTop = new THREE.Mesh(new THREE.CylinderGeometry(1.66, 1.60, 0.36, 16), ribMat);
+        rotundaTop.position.set(bridgeEnd, 5.06, 0);
+        gateRoot.add(rotundaBase, rotundaCore, rotundaGlass, rotundaTop);
+
+        for (let r = 0; r < 12; r++) {
+          const ang = (r / 12) * Math.PI * 2;
+          const rPost = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.60, 0.09), frameMat);
+          rPost.position.set(
+            bridgeEnd + Math.cos(ang) * 1.52,
+            4.14,
+            Math.sin(ang) * 1.52
+          );
+          rPost.rotation.y = -ang;
+          gateRoot.add(rPost);
+        }
+
+        // 4) Stödben med hjulboggi, dockningsbälg & varningsljus
+        for (const legZ of [-0.95, 0.95]) {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 2.85, 8), steelMat);
+          leg.position.set(bridgeEnd - 0.15, 1.65, legZ);
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12), rubberBellowsMat);
+          wheel.rotation.x = Math.PI * 0.5;
+          wheel.position.set(bridgeEnd - 0.15, 0.67, legZ);
+          gateRoot.add(leg, wheel);
+        }
+        const axle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 2.2), steelMat);
+        axle.position.set(bridgeEnd - 0.15, 0.85, 0);
+
+        for (let b = 0; b < 3; b++) {
+          const pleat = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.78, 1.75), rubberBellowsMat);
+          pleat.position.set(bridgeEnd + 1.48 + b * 0.24, 4.10, 0);
+          gateRoot.add(pleat);
+        }
+
+        const underBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), gateBeaconMat);
+        underBeacon.position.set(bridgeEnd - 0.15, 2.95, 0);
+        gateRoot.add(axle, underBeacon);
+
+        // 5) Marklinjer & gateskylt
+        const leadLine = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.018, 0.18), yellowLineMat);
+        leadLine.position.set(bridgeEnd + 4.2, 0.36, 0);
+        const stopBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.022, 4.8), whiteLineMat);
+        stopBar.position.set(bridgeEnd + 1.0, 0.362, 0);
+        const safetyZone = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.018, 1.8), redMarkMat);
+        safetyZone.position.set(bridgeEnd + 1.4, 0.36, 2.4);
+
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.0, 0.35), steelMat);
+        post.position.set(bridgeEnd + 0.5, 1.7, -2.4);
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 1.2, 2.4),
+          new THREE.MeshBasicMaterial({
+            map: createRomeSignTexture('#003570', '#ffffff', standCode, subLabel),
+            toneMapped: false
+          })
+        );
+        sign.rotation.y = Math.PI * 0.5;
+        sign.position.set(bridgeEnd + 0.5, 2.95, -2.4);
+
+        gateRoot.add(leadLine, stopBar, safetyZone, post, sign);
+        group.add(gateRoot);
+      };
+
+      // Molo E västra sida (GATE E11, E13, E15 - öppen platta framför)
+      [-10, -2, 6].forEach((gz, idx) => {
+        buildDetailedAirbridgeGate({
+          wallX: -31.8,
+          wallZ: gz,
+          rotY: Math.PI,
+          length: 5.2,
+          standCode: `GATE E${11 + idx * 2}`,
+          subLabel: 'MOLO E · LIRF',
+          withLoungeNode: true
+        });
+      });
+
+      // Molo E östra sida (GATE E12, E14, E16)
+      [-10, -2, 6].forEach((gz, idx) => {
+        buildDetailedAirbridgeGate({
+          wallX: -24.2,
+          wallZ: gz,
+          rotY: 0,
+          length: 4.4,
+          standCode: `GATE E${12 + idx * 2}`,
+          subLabel: 'MOLO E · LIRF',
+          withLoungeNode: false
+        });
+      });
+
+      // Pir D södra sida (GATE D01–D04)
+      [-22, -16.5, -11, -5.5].forEach((gx, idx) => {
+        buildDetailedAirbridgeGate({
+          wallX: gx,
+          wallZ: 17.7,
+          rotY: -Math.PI * 0.5,
+          length: 4.5,
+          standCode: `GATE D0${idx + 1}`,
+          subLabel: 'TERMINAL 3 · PIR D',
+          withLoungeNode: false
+        });
+      });
+
+      // Terminal 1 Pir B (GATE B01–B05)
+      [-10, -3, 4].forEach((gz, idx) => {
+        buildDetailedAirbridgeGate({
+          wallX: 22.6,
+          wallZ: gz,
+          rotY: Math.PI,
+          length: 4.6,
+          standCode: `GATE B0${idx + 1}`,
+          subLabel: 'TERMINAL 1 · ITA',
+          withLoungeNode: true
+        });
+      });
+      [-7, 1].forEach((gz, idx) => {
+        buildDetailedAirbridgeGate({
+          wallX: 29.4,
+          wallZ: gz,
+          rotY: 0,
+          length: 4.2,
+          standCode: `GATE B0${idx + 4}`,
+          subLabel: 'TERMINAL 1 · ITA',
+          withLoungeNode: false
+        });
+      });
+
+      // -----------------------------------------------------------------------
+      // 6. SKALENLIGA ITA AIRWAYS & EUROPEISKA TRAFIKFLYGPLAN
+      // (hoppas över i spelet – flygplan parkeras inte vid modellflygplatser)
+      // -----------------------------------------------------------------------
+      const animatedAircraft = [];
+      if (ctx.includeAircraft !== false) {
+      const itaA350 = buildRomeAirliner('ita', envMap, 'a350');
+      itaA350.position.set(-40.2, 0.35, -10.0);
+      itaA350.rotation.y = -Math.PI * 0.5;
+
+      const itaWide1 = buildRomeAirliner('ita', envMap, 'wide');
+      itaWide1.position.set(-39.8, 0.35, 6.0);
+      itaWide1.rotation.y = -Math.PI * 0.5;
+
+      const itaWide2 = buildRomeAirliner('ita', envMap, 'wide');
+      itaWide2.position.set(-16.8, 0.35, -2.0);
+      itaWide2.rotation.y = Math.PI * 0.5;
+
+      const partnerNarrow = buildRomeAirliner('partner', envMap, 'narrow');
+      partnerNarrow.position.set(-16.5, 0.35, 25.0);
+      partnerNarrow.rotation.y = 0;
+
+      const itaT1 = buildRomeAirliner('ita', envMap, 'narrow');
+      itaT1.position.set(15.2, 0.35, -3.0);
+      itaT1.rotation.y = -Math.PI * 0.5;
+
+      // Rörligt markflygplan på taxibana Tango (inga flyg som startar eller landar)
+
+      const itaTaxiTango = buildRomeAirliner('ita', envMap, 'narrow');
+      itaTaxiTango.position.set(-24, 0.35, 48);
+      itaTaxiTango.rotation.y = -Math.PI * 0.5;
+      animatedAircraft.push({
+        mesh: itaTaxiTango,
+        mode: 'taxi',
+        minX: -46,
+        maxX: 48,
+        z: 48,
+        speed: 5.0,
+        dir: 1
+      });
+
+      group.add(itaA350, itaWide1, itaWide2, partnerNarrow, itaT1, itaTaxiTango);
+      }
+
+      // Strålkastarmaster längs uppställningsplattorna
+      const lampTopMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+      for (const [mx, mz] of [[-42, -26], [-42, 22], [12, -26], [12, 22], [38, -26]]) {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 10.5, 8), steelMat);
+        mast.position.set(mx, 5.6, mz);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.38, 0.65), lampTopMat);
+        head.position.set(mx, 10.9, mz);
+        group.add(mast, head);
+      }
+
+      group.userData.animatedAircraft = animatedAircraft;
+      return group;
+    }
+
+    const createRomeFiumicinoAirport = buildRomeFiumicinoAirport;
+    // ===========================================================================
     // MODUL 3.5D: OSLO GARDERMOEN (ENGM) – PORTERAD 3D-MODELL (skapad av användaren)
     // Två parallella banor 01L/19R & 01R/19L, huvudterminal med pirer, Avinor-torn,
     // SAS/Norwegian-hangarer, sömlös taxiyta och ENGM_TAXI_SEGS för fysikregistrering.
@@ -15962,6 +17561,42 @@ const ArchHelpers = {
           this.scene.add(group);
           return;
         }
+        if (ap.icao === 'LIRF') {
+          group.position.set(ap.x, ap.elevation + 0.18, ap.z);
+          group.rotation.y = ap.rotation;
+          group.scale.setScalar(ROME_LIRF_MODEL_SCALE);
+          buildRomeFiumicinoAirport(group, ROME_LIRF_MODEL_CONFIG, {
+            nightLights: this.nightLights, windsocks: this.windsocks,
+            radarDishes: this.radarDishes, beacons: [], glassMaterials: [],
+            includeAircraft: false
+          });
+          this.scene.add(group);
+          return;
+        }
+        if (ap.icao === 'ENGM') {
+          group.position.set(ap.x, ap.elevation + 0.18, ap.z);
+          group.rotation.y = ap.rotation;
+          group.scale.setScalar(OSLO_ENGM_MODEL_SCALE);
+          buildOsloGardermoenAirport(group, OSLO_ENGM_MODEL_CONFIG, {
+            nightLights: this.nightLights, windsocks: this.windsocks,
+            radarDishes: this.radarDishes, beacons: [], glassMaterials: [],
+            includeAircraft: false
+          });
+          this.scene.add(group);
+          return;
+        }
+        if (ap.icao === 'EKCH') {
+          group.position.set(ap.x, ap.elevation + 0.18, ap.z);
+          group.rotation.y = ap.rotation;
+          group.scale.setScalar(COPENHAGEN_EKCH_MODEL_SCALE);
+          buildCopenhagenKastrupAirport(group, COPENHAGEN_EKCH_MODEL_CONFIG, {
+            nightLights: this.nightLights, windsocks: this.windsocks,
+            radarDishes: this.radarDishes, beacons: [], glassMaterials: [],
+            includeAircraft: false
+          });
+          this.scene.add(group);
+          return;
+        }
         if (ap.icao === 'ESSA') {
           group.position.set(ap.x, ap.elevation + 0.18, ap.z);
           group.rotation.y = ap.rotation;
@@ -16003,30 +17638,6 @@ const ArchHelpers = {
             group, includeAircraft: false, includeFence: false,
             ctx: { nightLights: this.nightLights, windsocks: this.windsocks,
               radarDishes: this.radarDishes, beacons: [] }
-          });
-          this.scene.add(group);
-          return;
-        }
-        if (ap.icao === 'ENGM') {
-          group.position.set(ap.x, ap.elevation + 0.18, ap.z);
-          group.rotation.y = ap.rotation;
-          group.scale.setScalar(OSLO_ENGM_MODEL_SCALE);
-          buildOsloGardermoenAirport(group, OSLO_ENGM_MODEL_CONFIG, {
-            nightLights: this.nightLights, windsocks: this.windsocks,
-            radarDishes: this.radarDishes, beacons: [], glassMaterials: [],
-            includeAircraft: false
-          });
-          this.scene.add(group);
-          return;
-        }
-        if (ap.icao === 'EKCH') {
-          group.position.set(ap.x, ap.elevation + 0.18, ap.z);
-          group.rotation.y = ap.rotation;
-          group.scale.setScalar(COPENHAGEN_EKCH_MODEL_SCALE);
-          buildCopenhagenKastrupAirport(group, COPENHAGEN_EKCH_MODEL_CONFIG, {
-            nightLights: this.nightLights, windsocks: this.windsocks,
-            radarDishes: this.radarDishes, beacons: [], glassMaterials: [],
-            includeAircraft: false
           });
           this.scene.add(group);
           return;
@@ -21061,16 +22672,11 @@ const ArchHelpers = {
           }
           continue;
         }
-        if (ap.icao === 'LEMD') {
-          const EL = MADRID_LEMD_MODEL_SCALE;
-          addSurface(ap, 11 * EL, -51 * EL, 78 * EL, 126 * EL, 0, ap.elevation + 0.43, 'platta');
-          addSurface(ap, 69 * EL, -79 * EL, 38 * EL, 70 * EL, 0, ap.elevation + 0.43, 'platta');
-          addSurface(ap, -81 * EL, 40 * EL, 26 * EL, 56 * EL, 0, ap.elevation + 0.43, 'platta');
-          addSurface(ap, -62 * EL, 32 * EL, 12 * EL, 40 * EL, 0, ap.elevation + 0.43, 'platta');
-          addSurface(ap, -62 * EL, 60 * EL, 16 * EL, 20 * EL, Math.atan2(12, -16), ap.elevation + 0.43, 'platta');
-          addSurface(ap, -30 * EL, 32 * EL, 52 * EL, 40 * EL, 0, ap.elevation + 0.43, 'platta');
-          addSurface(ap, 6.25 * EL, 24 * EL, 20.5 * EL, 24 * EL, 0, ap.elevation + 0.43, 'platta');
-          for (const seg of LEMD_TAXI_SEGS) {
+        if (ap.icao === 'LIRF') {
+          const EL = ROME_LIRF_MODEL_SCALE;
+          // Plattan under terminalerna och gate-uppställningen (modellenheter)
+          addSurface(ap, 0 * EL, 7.5 * EL, 96 * EL, 73 * EL, 0, ap.elevation + 0.43, 'platta');
+          for (const seg of LIRF_TAXI_SEGS) {
             const dx = seg.x2 - seg.x1, dz = seg.z2 - seg.z1, len = Math.hypot(dx, dz);
             if (len > 1) addSurface(ap, (seg.x1 + seg.x2) * 0.5 * EL, (seg.z1 + seg.z2) * 0.5 * EL,
               seg.width * EL, len * EL, Math.atan2(dx, dz), ap.elevation + 0.43, 'taxibana');
@@ -21093,6 +22699,22 @@ const ArchHelpers = {
           // Plattan under terminalerna, fingrarna och gate-uppställningen (modellenheter)
           addSurface(ap, -2 * EL, 0, 92 * EL, 84 * EL, 0, ap.elevation + 0.43, 'platta');
           for (const seg of EKCH_TAXI_SEGS) {
+            const dx = seg.x2 - seg.x1, dz = seg.z2 - seg.z1, len = Math.hypot(dx, dz);
+            if (len > 1) addSurface(ap, (seg.x1 + seg.x2) * 0.5 * EL, (seg.z1 + seg.z2) * 0.5 * EL,
+              seg.width * EL, len * EL, Math.atan2(dx, dz), ap.elevation + 0.43, 'taxibana');
+          }
+          continue;
+        }
+        if (ap.icao === 'LEMD') {
+          const EL = MADRID_LEMD_MODEL_SCALE;
+          addSurface(ap, 11 * EL, -51 * EL, 78 * EL, 126 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, 69 * EL, -79 * EL, 38 * EL, 70 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, -81 * EL, 40 * EL, 26 * EL, 56 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, -62 * EL, 32 * EL, 12 * EL, 40 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, -62 * EL, 60 * EL, 16 * EL, 20 * EL, Math.atan2(12, -16), ap.elevation + 0.43, 'platta');
+          addSurface(ap, -30 * EL, 32 * EL, 52 * EL, 40 * EL, 0, ap.elevation + 0.43, 'platta');
+          addSurface(ap, 6.25 * EL, 24 * EL, 20.5 * EL, 24 * EL, 0, ap.elevation + 0.43, 'platta');
+          for (const seg of LEMD_TAXI_SEGS) {
             const dx = seg.x2 - seg.x1, dz = seg.z2 - seg.z1, len = Math.hypot(dx, dz);
             if (len > 1) addSurface(ap, (seg.x1 + seg.x2) * 0.5 * EL, (seg.z1 + seg.z2) * 0.5 * EL,
               seg.width * EL, len * EL, Math.atan2(dx, dz), ap.elevation + 0.43, 'taxibana');
@@ -21228,6 +22850,9 @@ const ArchHelpers = {
       // London Heathrow (EGLL) – kolliderare från den porterede 3D-modellen
       const EGLL_ROWS = LONDON_EGLL_COLLIDERS.map(([lx, lz, w, d, h]) =>
         [lx * LONDON_EGLL_MODEL_SCALE, lz * LONDON_EGLL_MODEL_SCALE, w * LONDON_EGLL_MODEL_SCALE, d * LONDON_EGLL_MODEL_SCALE, h * LONDON_EGLL_MODEL_SCALE]);
+      // Rom Fiumicino (LIRF) – kolliderare från den porterede 3D-modellen
+      const LIRF_ROWS = ROME_LIRF_COLLIDERS.map(([lx, lz, w, d, h]) =>
+        [lx * ROME_LIRF_MODEL_SCALE, lz * ROME_LIRF_MODEL_SCALE, w * ROME_LIRF_MODEL_SCALE, d * ROME_LIRF_MODEL_SCALE, h * ROME_LIRF_MODEL_SCALE]);
       // Oslo Gardermoen (ENGM) – kolliderare från den porterede 3D-modellen
       const ENGM_ROWS = OSLO_ENGM_COLLIDERS.map(([lx, lz, w, d, h]) =>
         [lx * OSLO_ENGM_MODEL_SCALE, lz * OSLO_ENGM_MODEL_SCALE, w * OSLO_ENGM_MODEL_SCALE, d * OSLO_ENGM_MODEL_SCALE, h * OSLO_ENGM_MODEL_SCALE]);
@@ -21248,6 +22873,7 @@ const ArchHelpers = {
               : ap.icao === 'LFPG' ? LFPG_ROWS
             : ap.icao === 'LEMD' ? LEMD_ROWS
               : ap.icao === 'EGLL' ? EGLL_ROWS
+              : ap.icao === 'LIRF' ? LIRF_ROWS
               : ap.icao === 'ENGM' ? ENGM_ROWS
               : ap.icao === 'EKCH' ? EKCH_ROWS
                 : (TABLE[ap.size] || TABLE[1]);

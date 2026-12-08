@@ -32,7 +32,7 @@ ok(game.includes("addSurface(ap, -2 * EL, 0, 92 * EL, 84 * EL, 0, ap.elevation +
 ok(/for \(const seg of EKCH_TAXI_SEGS\) \{[\s\S]*?Math\.atan2\(dx, dz\), ap\.elevation \+ 0\.43, 'taxibana'\);[\s\S]*?\}\n          continue;/.test(game), 'alla taxisegment registreras som k\u00f6rbara ytor');
 ok(/const EKCH_ROWS = COPENHAGEN_EKCH_COLLIDERS\.map\(\(\[lx, lz, w, d, h\]\) =>\n        \[lx \* COPENHAGEN_EKCH_MODEL_SCALE, lz \* COPENHAGEN_EKCH_MODEL_SCALE, w \* COPENHAGEN_EKCH_MODEL_SCALE, d \* COPENHAGEN_EKCH_MODEL_SCALE, h \* COPENHAGEN_EKCH_MODEL_SCALE\]\);/.test(game), 'kolliderarna skalas med modellskalan (EKCH_ROWS)');
 ok(game.includes(": ap.icao === 'EKCH' ? EKCH_ROWS"), 'kolliderarkedjan v\u00e4ljer EKCH_ROWS f\u00f6r K\u00f6penhamn');
-ok(/ap\.icao === 'EGLL' \|\| ap\.icao === 'ENGM' \|\| ap\.icao === 'EKCH'\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar f\u00f6r EKCH');
+ok(/ap\.icao === 'EKCH'( \|\| ap\.icao === '[A-Z]+')*\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar f\u00f6r EKCH');
 ok(game.includes('buildKastrupHangar(82, -70, 18, 16, 9.6,'), 'SAS-hangaren \u00e4r flyttad till sydosth\u00f6rnet (82, -70)');
 ok(game.includes('buildKastrupHangar(80, 68, 16, 14, 8.6,'), 'underh\u00e5llshangaren \u00e4r flyttad till nordosth\u00f6rnet (80, 68)');
 ok(game.includes('fireStation.position.set(40, 2.65, -24);'), 'brandstationen \u00e4r flyttad \u00f6ster om korridor x 30');
