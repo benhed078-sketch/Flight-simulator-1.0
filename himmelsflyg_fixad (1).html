@@ -25580,6 +25580,8 @@ const ArchHelpers = {
     }
 
     function selectAircraft(id) {
+      const tripState = window.FlightSystems && window.FlightSystems.state;
+      if (tripState && tripState.passengers.count > 0) { msg('❌ Du kan inte byta plan under en pågående resa. Landera först eller avbryt resan.', 2600); return; }
       if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
       if (id === 5 && !isB2Unlocked()) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
       currentId = id;
@@ -28263,7 +28265,8 @@ const ArchHelpers = {
     const type = GAME_BRIDGE && GAME_BRIDGE.currentPlaneType ? GAME_BRIDGE.currentPlaneType() : null;
     state.active = !!(type && AIRCRAFT_DATA[type]);
     if (state.active) {
-      // Byte av plan med passagerare ombord avbryter resan (ingen betalning).
+      // Byte av plan är spärrat under resa (selectAircraft nekar); om något
+      // byte ändå smyger igenom avbryts resan säkert (ingen betalning).
       if (type !== state.planeType && state.passengers.count > 0) abortTrip();
       state.planeType = type;
     }
