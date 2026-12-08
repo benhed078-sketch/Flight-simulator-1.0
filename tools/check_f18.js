@@ -20,7 +20,7 @@ ok(game.includes('function buildSuperHornet'), 'buildSuperHornet (flygmodell id 
 ok(!game.includes('createB2Spirit'), 'B-2 Spirit ingick EJ (skulle bara F/A-18 porteras)');
 ok(/4:\s*\{\s*cd0:\s*\.02/.test(game), 'SPECS[4] finns');
 ok(game.includes("id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : buildBoeing()"), 'selectAircraft bygger Super Hornet för id 4');
-ok(game.includes("if (id === 4 && !isF18Unlocked())"), 'selectAircraft spärrar id 4 utan Arlanda-ägande');
+ok(game.includes("if (id === 4 && !isF18Unlocked() && !(testMode.on && testMode.kind))"), 'selectAircraft spärrar id 4 utan Arlanda-ägande (testläge = tillfällig tillgång)');
 ok(/const F18_UNLOCK_AIRPORT = 'stockholm-arlanda';/.test(game), 'block 1 låser mot stockholm-arlanda');
 ok(game.includes('const ab = (currentId === 1 || currentId === 4) && S.throttle > .9;'), 'Efterbrännkammare i HUD för id 4');
 ok(game.includes('if (Array.isArray(P.afterburner))'), 'AB-visuella hanterar kedja av AB-coner (Super Hornet har 2 motorer)');

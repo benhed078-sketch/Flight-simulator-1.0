@@ -280,6 +280,33 @@
     }
     #msg small { font-size: 15px; font-weight: 600; }
 
+    #testhud {
+      display: none;
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 8px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      z-index: 6;
+      white-space: nowrap;
+    }
+    #test-panel {
+      display: none;
+      position: fixed;
+      left: 50%;
+      top: 46%;
+      transform: translateX(-50%);
+      padding: 14px 18px;
+      min-width: 320px;
+      box-sizing: border-box;
+      z-index: 7;
+    }
+    #test-panel h3 { margin: 0 0 8px; color: var(--acc); }
+    #test-panel button { display: block; width: 100%; margin: 6px 0; padding: 8px 10px; cursor: pointer; }
+    #test-panel .small { font-size: 11px; color: #94a3b8; margin-top: 6px; line-height: 1.5; }
+
     #crosshair {
       position: fixed;
       top: 50%;
@@ -366,6 +393,14 @@
   <div id="crosshair"></div>
   <div id="crashrep" class="panel"></div>
   <div id="freecam-badge">🎥 FRI KAMERA · L för att styra igen</div>
+  <div id="testhud" class="panel"></div>
+  <div id="test-panel" class="panel">
+    <h3>🏆 Testning</h3>
+    <button onclick="startTest('f18')">✈ F/A-18-test · 5 min</button>
+    <button onclick="startTest('bomb')">💥 Bombtest · 5 min</button>
+    <div class="small">Testerna körs med F/A-18 (tillfällig tillgång under testet). Timern räknar i realtid och fortsätter även under pauser.</div>
+    <button onclick="toggleTestPanel(false)">Stäng</button>
+  </div>
   <div id="selector" class="panel">
     <button id="btn1" onclick="selectAircraft(1)">1 · JAS 39 Gripen E</button>
     <button id="btn2" onclick="selectAircraft(2)">2 · Cessna 172S</button>
@@ -379,6 +414,8 @@
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="mode-easy" onclick="setMode('easy')">Lätt</button>
     <button id="mode-adv" onclick="setMode('adv')">Avancerat</button>
+    <span style="width:1px;background:rgba(255,255,255,.2)"></span>
+    <button id="btn-test" onclick="toggleTestPanel()" title="Testning: F/A-18 & bomber">🏆 Testning</button>
   </div>
   <div id="mapwrap" class="panel">
     <canvas id="minimap" width="240" height="168"></canvas>
@@ -387,7 +424,7 @@
   <div id="ai"><div class="sky"></div><div class="wing"></div></div>
   <div id="help" class="panel">
     <b>Styr:</b> W/S nos · A/D roll · Q/E sidroder · ↑/↓ gasa/bromsa (även Shift/Z) · [ ] trim · F klaffar · G ställ · B broms · V luftbroms<br>
-    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st, spärrad under resa) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
+    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st, spärrad under resa) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>F/A-18:</b> Space fäll bomb · <b>🏆-knappen:</b> testning (F/A-18- & bombtest à 5 min) · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
     <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · <b>Ö/Ä växel upp/ner</b> (varje växel är ett fartband: 0% gas = förra växlens max, 100% = växlens max) · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
   </div>
   <div id="touch"><button id="tFire">🔥</button><button id="tUp">⛽+</button><button id="tDn">⛽−</button></div>
@@ -25582,7 +25619,7 @@ const ArchHelpers = {
     function selectAircraft(id) {
       const tripState = window.FlightSystems && window.FlightSystems.state;
       if (tripState && tripState.passengers.count > 0) { msg('❌ Du kan inte byta plan under en pågående resa. Landera först eller avbryt resan.', 2600); return; }
-      if (id === 4 && !isF18Unlocked()) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
+      if (id === 4 && !isF18Unlocked() && !(testMode.on && testMode.kind)) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
       if (id === 5 && !isB2Unlocked()) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
       currentId = id;
       if (planeStyles[id] === 'alt' && !isAltLiveryUnlocked()) planeStyles[id] = 'std';
@@ -25596,7 +25633,7 @@ const ArchHelpers = {
       buildCockpit(id);
       [1, 2, 3, 4, 5].forEach(n => { const b = $('btn' + n); if (b) b.classList.toggle('active', n === id); });
       updateStyleButtons();
-      $('crosshair').style.display = id === 1 ? 'block' : 'none';
+      $('crosshair').style.display = (id === 1 || (id === 4 && testMode.on && testMode.kind === 'bomb')) ? 'block' : 'none';
       reset();
     }
 
@@ -25958,6 +25995,7 @@ const ArchHelpers = {
         scene.add(g);
         drones.push({ mesh: g, c: g.position.clone(), rad: 380 + i * 90, ang, spd: .28 + i * .03, hp: 3 });
       }
+      spawnBombTargets(rw);
     }
 
     const bullets = [], missiles = [], booms = [];
@@ -25995,6 +26033,7 @@ const ArchHelpers = {
       bullets.forEach(b => scene.remove(b.m)); bullets.length = 0;
       missiles.forEach(m => scene.remove(m.m)); missiles.length = 0;
       booms.forEach(b => scene.remove(b.m)); booms.length = 0;
+      bombs.forEach(b => scene.remove(b.m)); bombs.length = 0;
       missileIdx = 0;
     }
     const boomGeo = new THREE.SphereGeometry(1, 16, 12);
@@ -26010,6 +26049,106 @@ const ArchHelpers = {
       const bountyState = window.FlightSystems && window.FlightSystems.state;
       if (bountyState) bountyState.money += DRONE_BOUNTY;
       msg(`🎯 Drönare nedskjuten! (${S.kills}/6) · Belöning $${DRONE_BOUNTY.toLocaleString()}`, 2000); sfx.boom();
+    }
+
+    // ============================================================================
+    // MODUL 4C: BOMBSYSTEM + TESTLÄGE (F/A-18 & bomber, 5 min per test)
+    // Timern räknar i realtid (Date.now-delta) så den fortsätter även under pauser.
+    // ============================================================================
+    const TEST_LEN = 5 * 60;
+    const testMode = { on: false, kind: null, wall: 0, last: 0, rings: 0, dropped: 0, hits: 0, prevId: 2 };
+    window.__HF_TEST_MODE = testMode;
+    const bombs = [], bombTargets = [];
+    let bombCool = 0;
+    const bombGeo = new THREE.CylinderGeometry(.3, .3, 2.6, 10).rotateX(Math.PI / 2);
+    const bombMat = new THREE.MeshStandardMaterial({ color: 0x3b4739, roughness: .5, metalness: .4 });
+    const tgtMat = new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: .55, side: THREE.DoubleSide });
+    const tgtHitMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: .6, side: THREE.DoubleSide });
+    function spawnBombTargets(rw) {
+      clearBombTargets();
+      if (!testMode.on || testMode.kind !== 'bomb') return;
+      const dir = new THREE.Vector3(Math.cos(rw.rot), 0, -Math.sin(rw.rot));
+      const p = new THREE.Vector3(rw.L / 2 + 500, 0, 0).applyMatrix4(rw.mat);
+      for (let i = 0; i < 6; i++) {
+        p.x += dir.x * 900; p.z += dir.z * 900;
+        const m = new THREE.Mesh(new THREE.RingGeometry(22, 30, 28).rotateX(-Math.PI / 2), tgtMat);
+        const gh = Math.max(terrainH(p.x, p.z), 0);
+        m.position.set(p.x, gh + 1.2, p.z); scene.add(m);
+        bombTargets.push({ m, x: p.x, z: p.z, y: gh, hit: false });
+      }
+    }
+    function clearBombTargets() { bombTargets.forEach(tg => scene.remove(tg.m)); bombTargets.length = 0; }
+    function dropBomb() {
+      if (currentId !== 4 || !S || S.crashed || bombCool > 0 || free.on) return;
+      bombCool = .45;
+      const down = new THREE.Vector3(0, -1, 0).applyQuaternion(S.q);
+      const m = new THREE.Mesh(bombGeo, bombMat);
+      m.position.copy(S.pos).addScaledVector(down, 4);
+      m.quaternion.copy(S.q); scene.add(m);
+      bombs.push({ m, v: S.v.clone().addScaledVector(down, 8) });
+      if (testMode.on && testMode.kind === 'bomb') testMode.dropped++;
+      sfx.missile();
+    }
+    function updateBombs(dt) {
+      for (let i = bombs.length - 1; i >= 0; i--) {
+        const b = bombs[i];
+        b.v.y -= 14 * dt;
+        b.m.position.addScaledVector(b.v, dt);
+        b.m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.v.clone().normalize());
+        let hit = b.m.position.y < terrainH(b.m.position.x, b.m.position.z);
+        if (!hit) { const bl = buildingAt(b.m.position.x, b.m.position.y, b.m.position.z); if (bl) { hit = true; toppleBuilding(bl, b.v.x, b.v.z); } }
+        if (hit) {
+          spawnExplosion(b.m.position.clone(), 2.6); sfx.boom();
+          const bx = b.m.position.x, bz = b.m.position.z, by = b.m.position.y;
+          scene.remove(b.m); bombs.splice(i, 1);
+          for (const tg of bombTargets) {
+            if (!tg.hit && Math.hypot(bx - tg.x, bz - tg.z) < 42 && by < tg.y + 60) {
+              tg.hit = true; tg.m.material = tgtHitMat;
+              if (testMode.on && testMode.kind === 'bomb') {
+                testMode.hits++;
+                const left = bombTargets.filter(q => !q.hit).length;
+                msg(`💥 Träff! (${testMode.hits}/${bombTargets.length})${left ? '' : ' · Alla mål utplånade! 🏆'}`, 2200);
+              }
+            }
+          }
+        }
+      }
+    }
+    function startTest(kind) {
+      if (!S || !P) return;
+      const fsState = window.FlightSystems && window.FlightSystems.state;
+      if (fsState && fsState.passengers.count > 0) { msg('❌ Du kan inte starta en testning under en pågående resa.', 2600); return; }
+      toggleTestPanel(false);
+      testMode.on = true; testMode.kind = kind; testMode.rings = 0; testMode.dropped = 0; testMode.hits = 0;
+      testMode.prevId = currentId; testMode.wall = 0; testMode.last = Date.now();
+      selectAircraft(4);
+      $('testhud').style.display = 'block';
+      msg(kind === 'f18' ? '🏆 F/A-18-TEST · 5 min · Flyg igenom så många ringar du hinner!' : '🏆 BOMBTEST · 5 min · Fäll bomber med Space på de röda målen!', 4200);
+    }
+    function endTest(finished) {
+      const res = `Ringar ${testMode.rings} · Bomber ${testMode.dropped} · Träffar ${testMode.hits}`;
+      testMode.on = false; testMode.kind = null;
+      $('testhud').style.display = 'none';
+      clearBombTargets();
+      bombs.forEach(b => scene.remove(b.m)); bombs.length = 0;
+      selectAircraft(testMode.prevId || 2);
+      msg(finished ? `🏆 Testet är slut! ${res}` : 'Testning avbruten.', 5000);
+    }
+    function toggleTestPanel(force) {
+      const p = $('test-panel');
+      const show = force !== undefined ? force : p.style.display !== 'block';
+      p.style.display = show ? 'block' : 'none';
+    }
+    function updateTest() {
+      if (!testMode.on) return;
+      const now = Date.now();
+      testMode.wall += Math.max(0, (now - testMode.last) / 1000);
+      testMode.last = now;
+      const left = Math.max(0, TEST_LEN - testMode.wall);
+      const mm = Math.floor(left / 60), ss = Math.floor(left % 60);
+      if (testMode.kind === 'f18') $('testhud').innerHTML = `🏆 F/A-18-TEST · ⏱ ${mm}:${String(ss).padStart(2, '0')} · Ringar <b>${testMode.rings}</b>`;
+      else $('testhud').innerHTML = `🏆 BOMBTEST · ⏱ ${mm}:${String(ss).padStart(2, '0')} · Bomber <b>${testMode.dropped}</b> · Träffar <b>${testMode.hits}</b>`;
+      if (left <= 0) endTest(true);
     }
 
     const wreck = [], crashFx = [];
@@ -26458,7 +26597,9 @@ const ArchHelpers = {
         if (Math.abs(S.pos.x) > limX || Math.abs(S.pos.z) > limZ) msg('⚠ Du lämnar Europa – vänd!', 800);
 
         gunCool = Math.max(0, gunCool - dt);
+        bombCool = Math.max(0, bombCool - dt);
         if (keys.Space || fireHold || touch.fire) fireGun();
+        if (keys.Space && currentId === 4) dropBomb();
 
         if (!S.autoGearUp && P.retractable && S.gear && !S.onGround && !S.auto && hasLiftedOff && S.speed * 3.6 > 250 && (A.gi ? A.gi.h : 0) + 25 < S.pos.y - P.gearHeight) {
           S.autoGearUp = true; S.gear = false;
@@ -26585,6 +26726,7 @@ const ArchHelpers = {
         const b = booms[i]; b.t += dt; b.m.scale.setScalar((2 + b.t * 48) * b.sc); b.m.material.opacity = Math.max(0, 1 - b.t * 1.6);
         if (b.t > .65) { scene.remove(b.m); booms.splice(i, 1); }
       }
+      updateBombs(dt);
       for (const d of drones) {
         d.ang += d.spd * dt;
         d.mesh.position.set(d.c.x + Math.cos(d.ang) * d.rad, d.c.y + Math.sin(d.ang * 2) * 35, d.c.z + Math.sin(d.ang) * d.rad);
@@ -26592,6 +26734,7 @@ const ArchHelpers = {
       }
       for (const r of rings) if (!r.hit && S.pos.distanceTo(r.m.position) < r.rad + 14) {
         r.hit = true; r.m.material = doneM; S.score += 100; sfx.ring();
+        if (testMode.on && testMode.kind === 'f18') testMode.rings++;
         const left = rings.filter(x => !x.hit).length;
         msg(left ? `⭐ Ring klar! (${14 - left}/14)` : '🏆 Alla 14 ringar klara! +1000', 2200);
         if (!left) S.score += 1000;
@@ -26823,7 +26966,7 @@ const ArchHelpers = {
       (function loop(now) {
         requestAnimationFrame(loop);
         const dt = Math.min(.05, (now - last) / 1000); last = now;
-        step(dt); updateHUD(dt);
+        step(dt); updateHUD(dt); updateTest();
         if (window.cityRefs && window.cityRefs.updateStockholm) window.cityRefs.updateStockholm(dt);
         R.render(scene, cam);
       })(last);
