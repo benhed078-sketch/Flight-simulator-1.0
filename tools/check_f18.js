@@ -19,7 +19,7 @@ ok(game.includes('function createFA18SuperHornet'), 'createFA18SuperHornet porta
 ok(game.includes('function buildSuperHornet'), 'buildSuperHornet (flygmodell id 4) finns');
 ok(!game.includes('createB2Spirit'), 'B-2 Spirit ingick EJ (skulle bara F/A-18 porteras)');
 ok(/4:\s*\{\s*cd0:\s*\.02/.test(game), 'SPECS[4] finns');
-ok(game.includes("id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : buildBoeing()"), 'selectAircraft bygger Super Hornet för id 4');
+ok(game.includes("id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : buildBoeing()"), 'selectAircraft bygger Super Hornet för id 4');
 ok(game.includes("if (id === 4 && !isF18Unlocked())"), 'selectAircraft spärrar id 4 utan Arlanda-ägande');
 ok(/const F18_UNLOCK_AIRPORT = 'stockholm-arlanda';/.test(game), 'block 1 låser mot stockholm-arlanda');
 ok(game.includes('const ab = (currentId === 1 || currentId === 4) && S.throttle > .9;'), 'Efterbrännkammare i HUD för id 4');
@@ -35,14 +35,14 @@ ok(/const VAPP = \{ 1: 72, 2: 33, 3: 74, 4: 68, 5: 64 \};/.test(game), 'VAPP fö
 ok(/const flareH = currentId === 3 \? 14 : currentId === 5 \? 12 : currentId === 1 \|\| currentId === 4 \? 9 : 5;/.test(game), 'flare-höjd för autoland har id 4');
 ok(/\{ 1: 0x64748b, 2: 0xf8fafc, 3: 0xf1f5f9, 4: 0x8d99a8, 5: 0x2b303a \}/.test(game), 'vrakfärg har id 4');
 ok(/let planeStyles = \{ 1: 'std', 2: 'std', 3: 'std', 4: 'std', 5: 'std' \};/.test(game), 'planeStyles har id 4');
-ok(/4: \{ std: 'Klassisk', hangar: 'US Navy Grey' \}/.test(game), 'STYLE_NAMES har id 4');
+ok(/4: \{ std: 'Klassisk', hangar: 'US Navy Grey', alt: 'Jolly Rogers CAG' \}/.test(game), 'STYLE_NAMES har id 4');
 ok(game.includes('[1, 2, 3, 4, 5].forEach(n => { const b = $(\'btn\' + n);'), 'flygplans-knaphöjdpunkt täcker btn4');
 ok(/<button id="btn4" onclick="selectAircraft\(4\)">/.test(html), 'btn4 finns i HTML-menyn');
 ok(game.includes("if (id === 4) {\n        // F/A-18E Super Hornet"), 'getPlaneIconSVG har F/A-18-ikon');
 ok(game.includes("4: '4 · Super Hornet'"), 'menynamn för id 4');
 ok(game.includes("type === 'f18' ? 4 : type === 'b2' ? 5 : 2"), 'GAME_BRIDGE.switchPlane mappar f18 -> id 4');
 ok(game.includes("currentId === 4 ? 'f18' : currentId === 5 ? 'b2' : null"), 'GAME_BRIDGE.currentPlaneType mappar id 4 -> f18');
-ok(game.includes("id === 4 ? buildSuperHornet() : id === 5 ? buildStealthBomber() : hangarLib.buildBoeing737()"), 'hangarstil för id 4 använder Super Hornet-modellen');
+ok(game.includes("id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : hangarLib.buildBoeing737()"), 'hangarstil för id 4 använder Super Hornet-modellen');
 
 // ============================ B. Modellen bygger med THREE-stubbar ============================
 const sliceStart = game.indexOf('const F18_TEXTURES');
