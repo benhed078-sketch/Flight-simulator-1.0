@@ -34,7 +34,7 @@ ok(game.includes("addSurface(ap, 36 * EL, 0, 74 * EL, 76 * EL, 0, ap.elevation +
 ok(/for \(const seg of EGLL_TAXI_SEGS\) \{[\s\S]*?Math\.atan2\(dx, dz\), ap\.elevation \+ 0\.43, 'taxibana'\);[\s\S]*?\}\n          continue;/.test(game), 'alla taxisegment registreras som k\u00f6rbara ytor');
 ok(/const EGLL_ROWS = LONDON_EGLL_COLLIDERS\.map\(\(\[lx, lz, w, d, h\]\) =>\n        \[lx \* LONDON_EGLL_MODEL_SCALE, lz \* LONDON_EGLL_MODEL_SCALE, w \* LONDON_EGLL_MODEL_SCALE, d \* LONDON_EGLL_MODEL_SCALE, h \* LONDON_EGLL_MODEL_SCALE\]\);/.test(game), 'kolliderarna skalas med modellskalan (EGLL_ROWS)');
 ok(game.includes(": ap.icao === 'EGLL' ? EGLL_ROWS"), 'kolliderarkedjan v\u00e4ljer EGLL_ROWS f\u00f6r Heathrow');
-ok(/ap\.icao === 'LEMD' \|\| ap\.icao === 'EGLL'\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar f\u00f6r EGLL');
+ok(/ap\.icao === 'EGLL' \|\| ap\.icao === 'ENGM' \|\| ap\.icao === 'EKCH'\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar f\u00f6r EGLL');
 
 // ============================ B. Eval: modulkonstanter + kartdata ============================
 let SCALE, CFG, COLS, AP;
