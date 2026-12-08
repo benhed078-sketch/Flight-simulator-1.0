@@ -672,6 +672,7 @@
           blendRadius: 265,
           gateSpread: 50,
           gateScale: 0.74,
+          gateZ: 33,
           hasRealFuelStation: true,
           runways: [
             { id: '16R/34L', ox: -48.84, oz: -5.92, length: 97.68, width: 6.8, rot: Math.PI * 0.5 },
@@ -1106,7 +1107,7 @@
       const spread = ap.gateSpread || (apronW - 20);
       const startX = -((count - 1) * Math.min(15, spread / (count - 1))) / 2;
       const spacing = count > 1 ? Math.min(15, spread / (count - 1)) : 0;
-      const gateZ = apronD * 0.5 - (ap.size === 1 ? 7 : 9);
+      const gateZ = ap.gateZ !== undefined ? ap.gateZ : apronD * 0.5 - (ap.size === 1 ? 7 : 9);
       const otherAirports = EUROPE_DATA.airports.filter(a => a.id !== ap.id && !a.serviceOnly);
       return Array.from({ length: count }, (_, i) => {
         const dest = otherAirports.length ? otherAirports[Math.floor(Math.random() * otherAirports.length)] : null;
