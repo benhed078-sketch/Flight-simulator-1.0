@@ -84,23 +84,13 @@
       border-color: var(--cyan);
     }
 
-    #btn-test {
-      position: fixed;
-      top: 56px;
-      right: 16px;
+    #selector #btn-test {
       background: rgba(10, 18, 28, .82);
       color: #ffd166;
       border: 1px solid rgba(255, 209, 102, .6);
-      padding: 8px 13px;
-      border-radius: 8px;
-      font-size: 12.5px;
-      font-weight: 800;
-      cursor: pointer;
-      z-index: 5;
       box-shadow: 0 2px 10px rgba(0, 0, 0, .35);
-      transition: opacity .4s ease;
     }
-    #btn-test:hover { background: #b45309; color: #fff; border-color: #ffd166; }
+    #selector #btn-test:hover { background: #b45309; color: #fff; border-color: #ffd166; }
     #selector {
       transition: transform .55s cubic-bezier(.22, 1, .36, 1), opacity .4s ease;
     }
@@ -431,8 +421,9 @@
     <span style="width:1px;background:rgba(255,255,255,.2)"></span>
     <button id="mode-easy" onclick="setMode('easy')">Lätt</button>
     <button id="mode-adv" onclick="setMode('adv')">Avancerat</button>
+    <span style="width:1px;background:rgba(255,255,255,.2)"></span>
+    <button id="btn-test" onclick="toggleTestPanel()" title="Testning: F/A-18 & bomber (syns även när menyerna är döljda)">🏆 Testning</button>
   </div>
-  <button id="btn-test" onclick="toggleTestPanel()" title="Testning: F/A-18 & bomber (syns även när menyerna är döljda)">🏆 Testning</button>
   <div id="mapwrap" class="panel">
     <canvas id="minimap" width="240" height="168"></canvas>
     <div>5× Europa · Klicka = AutoFlight · Dubbelklicka = teleport</div>
@@ -27460,7 +27451,10 @@ const ArchHelpers = {
         border-radius: 8px; padding: 5px 9px; font: 600 12px system-ui, sans-serif; cursor: pointer;
       }
       #fs-clean-btn:hover { background: rgba(30, 41, 59, 0.95); }
-      body.fs-clean #selector, body.fs-clean #help, body.fs-clean #fs-hud-main,
+      body.fs-clean #selector button:not(#btn-test), body.fs-clean #selector span { display: none !important; }
+      body.fs-clean #selector { background: transparent; border-color: transparent; box-shadow: none; backdrop-filter: none; }
+      body.fs-clean #selector button:not(#btn-test) { padding: 0; }
+      body.fs-clean #help, body.fs-clean #fs-hud-main,
       body.fs-clean #fs-banner, body.fs-clean .fs-modal { display: none !important; }
 
     #fs-bigmap {

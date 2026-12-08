@@ -12,7 +12,8 @@ let fails = 0;
 function ok(c, m) { console.log((c ? 'OK  ' : 'FEL ') + m); if (!c) fails++; }
 
 // 1. UI: testknapp + panel + HUD-rad finns
-ok(/id="btn-test" onclick="toggleTestPanel\(\)"/.test(html), '🏆-knappen (btn-test) finns i valpanelen');
+ok(/<button id="btn-test" onclick="toggleTestPanel\(\)"[^>]*>🏆 Testning<\/button>[\s\S]{0,20}<\/div>\s*<div id="mapwrap"/.test(html) || /id="btn-test"[\s\S]*?<\/div>\s*<div id="mapwrap"/.test(html), '🏆-knappen (btn-test) ligger i valpanelen (selector)');
+ok(/body\.fs-clean #selector button:not\(#btn-test\)[\s\S]{0,120}display: none !important/.test(html), 'Dölj menyer (J) döljer panelens andra knappar men lämnar kvar Testning-knappen');
 ok(/id="test-panel"/.test(html) && /startTest\('f18'\)/.test(html) && /startTest\('bomb'\)/.test(html), 'Testpanelen erbjuder F/A-18-test och bombtest');
 ok(/id="testhud"/.test(html), 'Test-HUD-elementet (testhud) finns');
 
