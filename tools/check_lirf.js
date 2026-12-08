@@ -32,7 +32,7 @@ ok(game.includes("addSurface(ap, 0 * EL, 7.5 * EL, 96 * EL, 73 * EL, 0, ap.eleva
 ok(/for \(const seg of LIRF_TAXI_SEGS\) \{[\s\S]*?Math\.atan2\(dx, dz\), ap\.elevation \+ 0\.43, 'taxibana'\);[\s\S]*?\}\n          continue;/.test(game), 'alla taxisegment registreras som körbara ytor');
 ok(/const LIRF_ROWS = ROME_LIRF_COLLIDERS\.map\(\(\[lx, lz, w, d, h\]\) =>\n        \[lx \* ROME_LIRF_MODEL_SCALE, lz \* ROME_LIRF_MODEL_SCALE, w \* ROME_LIRF_MODEL_SCALE, d \* ROME_LIRF_MODEL_SCALE, h \* ROME_LIRF_MODEL_SCALE\]\);/.test(game), 'kolliderarna skalas med modellskalan (LIRF_ROWS)');
 ok(game.includes(": ap.icao === 'LIRF' ? LIRF_ROWS"), 'kolliderarkedjan väljer LIRF_ROWS för Rom');
-ok(/ap\.icao === 'EGLL' \|\| ap\.icao === 'LIRF'\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar för LIRF');
+ok(/ap\.icao === 'LIRF'( \|\| ap\.icao === '[A-Z]+')*\) \? \[\] : ap\.runways/.test(game), 'geo genererar inga generiska kopplingsrectar för LIRF');
 ok(!game.includes("[46, -56, 20, 14, 10.5]"), 'modellens statiska garagekolliderare är borttagen (generisk körbar garage används)');
 ok(game.includes("buildItaHangar(82, 24, 18, 16, 9.6,"), 'ITA-hangaren är flyttad öster om 16L/34R');
 ok(game.includes("towerGroup.position.set(-6, 0.35, -40);"), 'kontrolltornet är flyttat från N–S-korridoren');
