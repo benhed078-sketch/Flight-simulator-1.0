@@ -16,7 +16,7 @@ ok(game.includes('function buildNorthropB2Spirit'), 'buildNorthropB2Spirit porta
 ok(game.includes('function buildStealthBomber'), 'buildStealthBomber (flygmodell id 5) finns');
 ok(/5:\s*\{\s*cd0:\s*\.021/.test(game), 'SPECS[5] finns');
 ok(game.includes("id === 4 ? buildSuperHornet(planeStyles[id] === 'alt') : id === 5 ? buildStealthBomber(planeStyles[id] === 'alt') : buildBoeing()"), 'selectAircraft bygger B-2 Spirit för id 5');
-ok(game.includes("if (id === 5 && !isB2Unlocked())"), 'selectAircraft spärrar id 5 utan Paris CDG-ägande');
+ok(game.includes("if (id === 5 && !isB2Unlocked() && !(testMode.on && testMode.kind))"), 'selectAircraft spärrar id 5 utan Paris CDG-ägande (testläge = tillfällig tillgång)');
 ok(/const B2_UNLOCK_AIRPORT = 'paris-cdg';/.test(game), 'block 1 låser mot paris-cdg');
 ok(game.includes('{ 1: 6.5, 2: 5.6, 3: 16.5, 4: 9, 5: 20 }'), 'byggnadskollisions-span har id 5');
 ok(game.includes('{ 1: 8, 2: 4.5, 3: 15, 4: 9, 5: 14 }'), 'byggnadskollisions-längd har id 5');

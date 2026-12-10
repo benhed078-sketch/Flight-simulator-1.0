@@ -404,8 +404,8 @@
   <div id="test-panel" class="panel">
     <h3>🏆 Testning</h3>
     <button onclick="startTest('f18')">✈ F/A-18-test · 5 min</button>
-    <button onclick="startTest('bomb')">💥 Bombtest · 5 min</button>
-    <div class="small">Testerna körs med F/A-18 (tillfällig tillgång under testet). Timern räknar i realtid och fortsätter även under pauser.</div>
+    <button onclick="startTest('bomb')">💥 Bombtest · 5 min (B-2)</button>
+    <div class="small">Prova båda belöningsplanen: ringtestet körs med F/A-18 och bombtestet med B-2. Båda ges tillfällig tillgång under testet. Timern räknar i realtid och fortsätter även under pauser.</div>
     <button onclick="toggleTestPanel(false)">Stäng</button>
   </div>
   <div id="selector" class="panel">
@@ -431,7 +431,7 @@
   <div id="ai"><div class="sky"></div><div class="wing"></div></div>
   <div id="help" class="panel">
     <b>Styr:</b> W/S nos · A/D roll · Q/E sidroder · ↑/↓ gasa/bromsa (även Shift/Z) · [ ] trim · F klaffar · G ställ · B broms · V luftbroms<br>
-    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st, spärrad under resa) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>F/A-18:</b> Space fäll bomb · <b>🏆-knappen:</b> testning (F/A-18- & bombtest à 5 min) · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
+    <b>Övrigt:</b> C kamera (2:a läget = pilotvy i cockpit) · ←/→ titta runt · P nästa flygplats (18 st, spärrad under resa) · T tid på dygnet · <b>N autolandning</b> · <b>K byt stil</b> · R omstart · H dölj hjälp · <b>Mus:</b> dra för att titta runt i cockpit/vid krasch, scroll zoom, O centrera · <b>L</b> fri kamera · <b>Gripen:</b> Space/klick kanon · U/högerklick robot · <b>B-2:</b> Space fäll bomb · <b>🏆-knappen:</b> testning (F/A-18- & bombtest à 5 min) · <b>X</b> byt läge · <b>J</b> dölj menyer · <b>M</b> stor karta (zoom, namn, egen route) · Minimap: klick = AutoFlight, dubbelklick = teleport<br>
     <span id="help-adv"><b>Avancerat:</b> I motor på/av · F klaffar i steg 0–30° · , . vänster/höger broms · Y musratt · <b>Ö/Ä växel upp/ner</b> (varje växel är ett fartband: 0% gas = förra växlens max, 100% = växlens max) · sidroder (Q/E) behövs för koordinerade svängar och mot propellerns vridmoment</span>
   </div>
   <div id="touch"><button id="tFire">🔥</button><button id="tUp">⛽+</button><button id="tDn">⛽−</button></div>
@@ -25627,7 +25627,7 @@ const ArchHelpers = {
       const tripState = window.FlightSystems && window.FlightSystems.state;
       if (tripState && tripState.passengers.count > 0) { msg('❌ Du kan inte byta plan under en pågående resa. Landera först eller avbryt resan.', 2600); return; }
       if (id === 4 && !isF18Unlocked() && !(testMode.on && testMode.kind)) { msg('🔒 F/A-18E Super Hornet är låst – köp Arlanda-flygplatsen i Ägarskap-menyn!', 2800); return; }
-      if (id === 5 && !isB2Unlocked()) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
+      if (id === 5 && !isB2Unlocked() && !(testMode.on && testMode.kind)) { msg('🔒 Northrop B-2 Spirit är låst – köp Paris CDG i Ägarskap-menyn!', 2800); return; }
       currentId = id;
       if (planeStyles[id] === 'alt' && !isAltLiveryUnlocked()) planeStyles[id] = 'std';
       if (plane) scene.remove(plane);
@@ -25640,7 +25640,7 @@ const ArchHelpers = {
       buildCockpit(id);
       [1, 2, 3, 4, 5].forEach(n => { const b = $('btn' + n); if (b) b.classList.toggle('active', n === id); });
       updateStyleButtons();
-      $('crosshair').style.display = (id === 1 || (id === 4 && testMode.on && testMode.kind === 'bomb')) ? 'block' : 'none';
+      $('crosshair').style.display = (id === 1 || (id === 5 && testMode.on && testMode.kind === 'bomb')) ? 'block' : 'none';
       reset();
     }
 
@@ -26007,7 +26007,7 @@ const ArchHelpers = {
 
     const bullets = [], missiles = [], booms = [];
     let gunCool = 0, fireHold = false, missileIdx = 0;
-    const bGeo = new THREE.BoxGeometry(.35, .35, 9), bMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const bGeo = new THREE.BoxGeometry(.35, .35, 9), bMat = new THREE.MeshBasicMaterial({ color: 0xffef9e, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     const mGeo = new THREE.ConeGeometry(.45, 4.5, 8).rotateX(Math.PI / 2), mMat = new THREE.MeshBasicMaterial({ color: 0xf87171 });
 
     function fireGun() {
@@ -26020,7 +26020,8 @@ const ArchHelpers = {
         m.quaternion.copy(S.q); scene.add(m);
         bullets.push({ m, v: f.clone().multiplyScalar(820).add(S.v), life: 2.2 });
       }
-      sfx.gun();
+      puff(S.pos.clone().addScaledVector(f, 11), 0xfff3b0, 2.2, .06, new THREE.Vector3(), 2.4);
+      sfx.gun(S.pos.clone());
     }
     function fireMissile() {
       if (!P.canShoot || S.crashed) return;
@@ -26044,10 +26045,35 @@ const ArchHelpers = {
       missileIdx = 0;
     }
     const boomGeo = new THREE.SphereGeometry(1, 16, 12);
+    const shake = { t: 0, amp: 0 };
+    function spawnImpact(pos) {
+      for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283; puff(pos, 0xffd166, .8, .22 + Math.random() * .2, new THREE.Vector3(Math.cos(a) * 9, 6 + Math.random() * 9, Math.sin(a) * 9), .6); }
+      puff(pos, 0x78716c, 1.3, .8, new THREE.Vector3(0, 2.5, 0), 1.7);
+    }
     function spawnExplosion(pos, sc = 1) {
-      const m = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: .95 }));
-      m.position.copy(pos); m.scale.setScalar(2); scene.add(m);
-      booms.push({ m, t: 0, sc });
+      // Vit-het glödkärna (additiv)
+      const core = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: 0xfff8d8, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false }));
+      core.position.copy(pos); core.scale.setScalar(2 * sc); scene.add(core);
+      booms.push({ m: core, t: 0, sc });
+      // Orange brandskal (större, kort fördröjning)
+      const shell = new THREE.Mesh(boomGeo, new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      shell.position.copy(pos); shell.scale.setScalar(1.1 * sc); scene.add(shell);
+      booms.push({ m: shell, t: -.09, sc: sc * 1.8 });
+      // Tryckvågsring ut mot marken
+      const rw = new THREE.Mesh(new THREE.RingGeometry(1, 1.45, 26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe9b0, transparent: true, opacity: .5, side: THREE.DoubleSide, depthWrite: false }));
+      rw.position.set(pos.x, Math.max(pos.y, groundInfo(pos.x, pos.z).h + .6), pos.z); rw.scale.setScalar(2 * sc); scene.add(rw);
+      crashFx.push({ m: rw, t: 0, life: .55, maxS: 3.5 * sc, v: new THREE.Vector3(), grow: 15, op: .5 });
+      // Gnistor som kastas ut
+      for (let i = 0, ns = Math.round(9 + sc * 4); i < ns; i++) {
+        const a = Math.random() * 6.283, el = .25 + Math.random() * 1.1, sp = (16 + Math.random() * 26) * sc;
+        puff(pos, i % 2 ? 0xffd166 : 0xf97316, 1.1 * sc, .35 + Math.random() * .35, new THREE.Vector3(Math.cos(a) * Math.cos(el) * sp, Math.sin(el) * sp + 6, Math.sin(a) * Math.cos(el) * sp), .55);
+      }
+      // Rök som stiger
+      for (let i = 0; i < 4; i++) puff(pos.clone().add(new THREE.Vector3((Math.random() - .5) * 3 * sc, .5 + Math.random() * 2 * sc, (Math.random() - .5) * 3 * sc)), i % 2 ? 0x1c1917 : 0x57534e, (3 + Math.random() * 3) * sc, 1.7 + Math.random() * 1.3, new THREE.Vector3((Math.random() - .5) * 3, 4 + Math.random() * 4, (Math.random() - .5) * 3), 2.1);
+      // Ljud + kammarryckning när explosionen är nära
+      sfx.boom(pos, sc);
+      const dc = cam.position.distanceTo(pos);
+      if (dc < 750) { shake.amp = Math.max(shake.amp, (1 - dc / 750) * Math.min(2.4, sc * 1.2)); shake.t = .4; }
     }
     const DRONE_BOUNTY = 10000;  // belöning per nedskjuten drönare (Gripen)
     function destroyDrone(d) {
@@ -26086,15 +26112,15 @@ const ArchHelpers = {
     }
     function clearBombTargets() { bombTargets.forEach(tg => scene.remove(tg.m)); bombTargets.length = 0; }
     function dropBomb() {
-      if (currentId !== 4 || !S || S.crashed || bombCool > 0 || free.on) return;
+      if (currentId !== 5 || !S || S.crashed || bombCool > 0 || free.on) return;
       bombCool = .45;
       const down = new THREE.Vector3(0, -1, 0).applyQuaternion(S.q);
       const m = new THREE.Mesh(bombGeo, bombMat);
       m.position.copy(S.pos).addScaledVector(down, 4);
-      m.quaternion.copy(S.q); scene.add(m);
-      bombs.push({ m, v: S.v.clone().addScaledVector(down, 8) });
+      m.quaternion.copy(S.q); m.scale.setScalar(1.35); scene.add(m);
+      bombs.push({ m, v: S.v.clone().addScaledVector(down, 8), snd: sfx.whistle(3), trailT: 0 });
       if (testMode.on && testMode.kind === 'bomb') testMode.dropped++;
-      sfx.missile();
+      sfx.missile(S.pos.clone());
     }
     function updateBombs(dt) {
       for (let i = bombs.length - 1; i >= 0; i--) {
@@ -26102,14 +26128,16 @@ const ArchHelpers = {
         b.v.y -= 14 * dt;
         b.m.position.addScaledVector(b.v, dt);
         b.m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.v.clone().normalize());
+        if ((b.trailT = (b.trailT || 0) + dt) > .05) { b.trailT = 0; puff(b.m.position.clone(), 0xb9c0c9, 1.1, .55, new THREE.Vector3((Math.random() - .5), 1.2, (Math.random() - .5)), 1.7); }
         let hit = b.m.position.y < terrainH(b.m.position.x, b.m.position.z);
         if (!hit) { const bl = buildingAt(b.m.position.x, b.m.position.y, b.m.position.z); if (bl) { hit = true; toppleBuilding(bl, b.v.x, b.v.z); } }
         if (hit) {
-          spawnExplosion(b.m.position.clone(), 2.6); sfx.boom();
+          if (b.snd) b.snd.stop();
+          spawnExplosion(b.m.position.clone(), 3.4);
           const bx = b.m.position.x, bz = b.m.position.z, by = b.m.position.y;
           scene.remove(b.m); bombs.splice(i, 1);
           for (const tg of bombTargets) {
-            if (!tg.hit && Math.hypot(bx - tg.x, bz - tg.z) < 42 && by < tg.y + 60) {
+            if (!tg.hit && Math.hypot(bx - tg.x, bz - tg.z) < 52 && by < tg.y + 70) {
               tg.hit = true; tg.m.material = tgtHitMat;
               if (testMode.on && testMode.kind === 'bomb') {
                 testMode.hits++;
@@ -26128,9 +26156,9 @@ const ArchHelpers = {
       toggleTestPanel(false);
       testMode.on = true; testMode.kind = kind; testMode.rings = 0; testMode.dropped = 0; testMode.hits = 0;
       testMode.prevId = currentId; testMode.wall = 0; testMode.last = Date.now();
-      selectAircraft(4);
+      selectAircraft(kind === 'bomb' ? 5 : 4);
       $('testhud').style.display = 'block';
-      msg(kind === 'f18' ? '🏆 F/A-18-TEST · 5 min · Flyg igenom så många ringar du hinner!' : '🏆 BOMBTEST · 5 min · Fäll bomber med Space på de röda målen!', 4200);
+      msg(kind === 'f18' ? '🏆 F/A-18-TEST · 5 min · Flyg igenom så många ringar du hinner!' : '🏆 BOMBTEST (B-2) · 5 min · Fäll bomber med Space på de röda målen!', 4200);
     }
     function endTest(finished) {
       const res = `Ringar ${testMode.rings} · Bomber ${testMode.dropped} · Träffar ${testMode.hits}`;
@@ -26154,7 +26182,7 @@ const ArchHelpers = {
       const left = Math.max(0, TEST_LEN - testMode.wall);
       const mm = Math.floor(left / 60), ss = Math.floor(left % 60);
       if (testMode.kind === 'f18') $('testhud').innerHTML = `🏆 F/A-18-TEST · ⏱ ${mm}:${String(ss).padStart(2, '0')} · Ringar <b>${testMode.rings}</b>`;
-      else $('testhud').innerHTML = `🏆 BOMBTEST · ⏱ ${mm}:${String(ss).padStart(2, '0')} · Bomber <b>${testMode.dropped}</b> · Träffar <b>${testMode.hits}</b>`;
+      else $('testhud').innerHTML = `🏆 BOMBTEST (B-2) · ⏱ ${mm}:${String(ss).padStart(2, '0')} · Bomber <b>${testMode.dropped}</b> · Träffar <b>${testMode.hits}</b>`;
       if (left <= 0) endTest(true);
     }
 
@@ -26331,43 +26359,150 @@ const ArchHelpers = {
       if (world.userData.ocean) { world.userData.ocean.material.color.setHex(night ? 0x051b34 : 0x0b4f7d); world.userData.ocean.material.emissiveIntensity = night ? .05 : .35; }
     }
 
+    // Ljudmotor: flerkanalt WebAudio med kompressor (fullt dynamikomfång för bra högtalare),
+    // stereo-panorering + avståndsdämpning för positionerade ljud och 5 lager motorljud.
     const sfx = (() => {
-      let ac = null, osc = null, gain = null, ng = null, curId = 0;
+      let ac = null, master = null, noiseBuf = null, eng = null;
       function init() {
         if (ac) return;
         try {
           ac = new (window.AudioContext || window.webkitAudioContext)();
-          osc = ac.createOscillator(); gain = ac.createGain(); gain.gain.value = 0;
-          osc.connect(gain); gain.connect(ac.destination); osc.start();
-          const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = buf.getChannelData(0);
-          for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-          const ns = ac.createBufferSource(); ns.buffer = buf; ns.loop = true;
-          const flt = ac.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = 420;
-          ng = ac.createGain(); ng.gain.value = 0;
-          ns.connect(flt); flt.connect(ng); ng.connect(ac.destination); ns.start();
+          const comp = ac.createDynamicsCompressor();
+          comp.threshold.value = -16; comp.knee.value = 22; comp.ratio.value = 7; comp.attack.value = .003; comp.release.value = .28;
+          master = ac.createGain(); master.gain.value = .85;
+          master.connect(comp); comp.connect(ac.destination);
+          noiseBuf = ac.createBuffer(2, ac.sampleRate * 2, ac.sampleRate);
+          for (let c = 0; c < 2; c++) { const d = noiseBuf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+          eng = buildEngine();
         } catch (e) {}
       }
-      function bip(f1, f2, dur, type = 'sawtooth', vol = .12) {
-        if (!ac) return; const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-        o.type = type; o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
-        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-        o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + dur);
+      function panG(pan) {
+        if (ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); return p; }
+        return ac.createGain();
+      }
+      // Panorering + avståndsdämpning utifrån kameran (positionsbaserade ljudeffekter)
+      function spFor(pos) {
+        if (!pos || !cam) return { pan: 0, dist: 1 };
+        const d = cam.position.distanceTo(pos);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
+        const dir = pos.clone().sub(cam.position).normalize();
+        return { pan: dir.dot(right), dist: Math.min(1, 1100 / (d + 320)) };
+      }
+      // 5 lager: jetkärna, subbas, turbinvind, vindbrus, efterbrännkammare
+      function buildEngine() {
+        const g = ac.createGain(); g.gain.value = 0; g.connect(master);
+        const core = ac.createOscillator(); core.type = 'sawtooth';
+        const coreG = ac.createGain(); coreG.gain.value = .42; core.connect(coreG); coreG.connect(g); core.start();
+        const sub = ac.createOscillator(); sub.type = 'sine';
+        const subG = ac.createGain(); subG.gain.value = .5; sub.connect(subG); subG.connect(g); sub.start();
+        const whine = ac.createOscillator(); whine.type = 'triangle';
+        const whineG = ac.createGain(); whineG.gain.value = 0; whine.connect(whineG); whineG.connect(g); whine.start();
+        const air = ac.createBufferSource(); air.buffer = noiseBuf; air.loop = true;
+        const airF = ac.createBiquadFilter(); airF.type = 'bandpass'; airF.Q.value = .8;
+        const airG = ac.createGain(); airG.gain.value = 0;
+        air.connect(airF); airF.connect(airG); airG.connect(g); air.start();
+        const ab = ac.createBufferSource(); ab.buffer = noiseBuf; ab.loop = true;
+        const abF = ac.createBiquadFilter(); abF.type = 'lowpass'; abF.frequency.value = 85; abF.Q.value = 1.1;
+        const abG = ac.createGain(); abG.gain.value = 0;
+        ab.connect(abF); abF.connect(abG); abG.connect(g); ab.start();
+        return { g, core, coreG, sub, subG, whine, whineG, air, airF, airG, ab, abG, curId: 0 };
+      }
+      function update(th, sp, id, dead) {
+        if (!ac || !eng) return;
+        const t = ac.currentTime;
+        const on = S && S.engine === false ? 0 : 1;
+        if (eng.curId !== id) eng.curId = id;
+        const jet = id !== 2;
+        eng.core.frequency.setTargetAtTime(jet ? 46 + th * 168 : 26 + th * 46, t, .09);
+        eng.sub.frequency.setTargetAtTime(jet ? 30 + th * 34 : 52 + th * 60, t, .09);
+        eng.whine.frequency.setTargetAtTime(jet ? 700 + th * 1900 : 240 + th * 160, t, .12);
+        eng.whineG.gain.setTargetAtTime(dead ? 0 : (jet ? .05 + th * .12 : .02 + th * .05) * on, t, .12);
+        eng.airF.frequency.setTargetAtTime(480 + Math.min(1, sp / 140) * 1500, t, .15);
+        eng.airG.gain.setTargetAtTime(dead ? 0 : Math.min(.16, sp / 3600) * (id === 2 ? .7 : 1) * on, t, .15);
+        eng.abG.gain.setTargetAtTime(dead || !jet ? 0 : (th > .88 ? (th - .88) * 3.4 : 0) * on, t, .18);
+        eng.g.gain.setTargetAtTime(dead ? 0 : .5 * on, t, .1);
+      }
+      // Kanonbang: krvig noise-burst + låg thump
+      function shot(pos) {
+        if (!ac) return;
+        const t = ac.currentTime, { pan, dist } = spFor(pos);
+        const out = panG(pan), gg = ac.createGain(); gg.gain.value = dist;
+        out.connect(master); gg.connect(out);
+        const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+        const bf = ac.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 2100; bf.Q.value = .9;
+        const ng = ac.createGain(); ng.gain.setValueAtTime(.5, t); ng.gain.exponentialRampToValueAtTime(.001, t + .13);
+        n.connect(bf); bf.connect(ng); ng.connect(gg); n.start(t); n.stop(t + .15);
+        const o = ac.createOscillator(); o.type = 'square';
+        o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(60, t + .1);
+        const og = ac.createGain(); og.gain.setValueAtTime(.4, t); og.gain.exponentialRampToValueAtTime(.001, t + .11);
+        o.connect(og); og.connect(gg); o.start(t); o.stop(t + .12);
+      }
+      // Explosion: krv + brus-svep + subbas, positionerad i stereo
+      function boom(pos, sc = 1) {
+        if (!ac) return;
+        const t = ac.currentTime, { pan, dist } = spFor(pos);
+        const dur = .9 + .5 * Math.min(3, sc);
+        const out = panG(pan), gg = ac.createGain(); gg.gain.value = Math.min(1, dist * (.8 + sc * .25));
+        out.connect(master); gg.connect(out);
+        const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+        const lf = ac.createBiquadFilter(); lf.type = 'lowpass';
+        lf.frequency.setValueAtTime(1400, t); lf.frequency.exponentialRampToValueAtTime(60, t + dur);
+        const ng = ac.createGain(); ng.gain.setValueAtTime(.9, t); ng.gain.exponentialRampToValueAtTime(.001, t + dur);
+        n.connect(lf); lf.connect(ng); ng.connect(gg); n.start(t); n.stop(t + dur + .05);
+        const o = ac.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(58, t); o.frequency.exponentialRampToValueAtTime(22, t + dur * .9);
+        const og = ac.createGain(); og.gain.setValueAtTime(.9, t); og.gain.exponentialRampToValueAtTime(.001, t + dur * .9);
+        o.connect(og); og.connect(gg); o.start(t); o.stop(t + dur);
+        const c = ac.createOscillator(); c.type = 'square';
+        c.frequency.setValueAtTime(320, t); c.frequency.exponentialRampToValueAtTime(40, t + .18);
+        const cg = ac.createGain(); cg.gain.setValueAtTime(.35, t); cg.gain.exponentialRampToValueAtTime(.001, t + .2);
+        c.connect(cg); cg.connect(gg); c.start(t); c.stop(t + .22);
+      }
+      // Robot/bombavfyrning: filtrerat vind-svep
+      function missileFx(pos) {
+        if (!ac) return;
+        const t = ac.currentTime, { pan, dist } = spFor(pos);
+        const out = panG(pan), gg = ac.createGain(); gg.gain.value = dist;
+        out.connect(master); gg.connect(out);
+        const n = ac.createBufferSource(); n.buffer = noiseBuf; n.loop = true;
+        const bf = ac.createBiquadFilter(); bf.type = 'bandpass';
+        bf.frequency.setValueAtTime(900, t); bf.frequency.exponentialRampToValueAtTime(180, t + .55); bf.Q.value = 1.4;
+        const ng = ac.createGain(); ng.gain.setValueAtTime(.55, t); ng.gain.exponentialRampToValueAtTime(.001, t + .6);
+        n.connect(bf); bf.connect(ng); ng.connect(gg); n.start(t); n.stop(t + .62);
+        const o = ac.createOscillator(); o.type = 'sawtooth';
+        o.frequency.setValueAtTime(340, t); o.frequency.exponentialRampToValueAtTime(70, t + .5);
+        const og = ac.createGain(); og.gain.setValueAtTime(.3, t); og.gain.exponentialRampToValueAtTime(.001, t + .55);
+        o.connect(og); og.connect(gg); o.start(t); o.stop(t + .55);
+      }
+      // Fallande bombvissling med vibrato; returnerar handtag för att stänga av vid nedslag
+      function whistle(dur = 3) {
+        if (!ac) return null;
+        const t = ac.currentTime;
+        const o = ac.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(600, t + dur);
+        const g = ac.createGain(); g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(.07, t + .15); g.gain.setValueAtTime(.07, t + dur * .8); g.gain.linearRampToValueAtTime(.0001, t + dur);
+        const lfo = ac.createOscillator(); lfo.frequency.value = 11;
+        const lg = ac.createGain(); lg.gain.value = 40; lfo.connect(lg); lg.connect(o.frequency);
+        o.connect(g); g.connect(master);
+        o.start(t); lfo.start(t); o.stop(t + dur + .02); lfo.stop(t + dur + .02);
+        return { stop: () => { try { g.gain.cancelScheduledValues(ac.currentTime); g.gain.setTargetAtTime(.0001, ac.currentTime, .03); o.stop(ac.currentTime + .08); lfo.stop(ac.currentTime + .08); } catch (e) {} } };
+      }
+      // Ring-klara: tvåtonskling i stereo
+      function ring() {
+        if (!ac) return;
+        const t = ac.currentTime;
+        [[520, 1040, -.35], [780, 1560, .35]].forEach(([f1, f2, pan]) => {
+          const out = panG(pan); out.connect(master);
+          const o = ac.createOscillator(); o.type = 'sine';
+          o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + .22);
+          const g = ac.createGain(); g.gain.setValueAtTime(.09, t); g.gain.exponentialRampToValueAtTime(.0001, t + .28);
+          o.connect(g); g.connect(out); o.start(t); o.stop(t + .3);
+        });
       }
       return {
         unlock() { init(); if (ac && ac.state === 'suspended') ac.resume(); },
-        update(th, sp, id, dead) {
-          if (!ac) return;
-          if (curId !== id) { curId = id; osc.type = id === 2 ? 'sawtooth' : 'triangle'; }
-          const t = ac.currentTime;
-          const eng = S && S.engine === false ? 0 : 1;
-          osc.frequency.setTargetAtTime(id === 2 ? 36 + th * 130 : 60 + th * 190, t, .08);
-          gain.gain.setTargetAtTime(dead ? 0 : (.01 + th * .06) * eng, t, .1);
-          ng.gain.setTargetAtTime(dead ? 0 : Math.min(.09, sp / 3500) + th * .03 * eng, t, .12);
-        },
-        gun: () => bip(900, 140, .06, 'square', .08),
-        missile: () => bip(320, 90, .45, 'sawtooth', .14),
-        boom: () => bip(130, 26, .65, 'sawtooth', .25),
-        ring: () => bip(520, 1040, .25, 'sine', .14)
+        update, gun: pos => shot(pos), boom, missile: pos => missileFx(pos), whistle, ring
       };
     })();
 
@@ -26606,7 +26741,7 @@ const ArchHelpers = {
         gunCool = Math.max(0, gunCool - dt);
         bombCool = Math.max(0, bombCool - dt);
         if (keys.Space || fireHold || touch.fire) fireGun();
-        if (keys.Space && currentId === 4) dropBomb();
+        if (keys.Space && currentId === 5) dropBomb();
 
         if (!S.autoGearUp && P.retractable && S.gear && !S.onGround && !S.auto && hasLiftedOff && S.speed * 3.6 > 250 && (A.gi ? A.gi.h : 0) + 25 < S.pos.y - P.gearHeight) {
           S.autoGearUp = true; S.gear = false;
@@ -26714,7 +26849,7 @@ const ArchHelpers = {
           hit = true; if (--drones[j].hp <= 0) destroyDrone(drones[j]); else spawnExplosion(b.m.position.clone(), .6);
         }
         if (!hit) { const bl = buildingAt(b.m.position.x, b.m.position.y, b.m.position.z); if (bl) { hit = true; toppleBuilding(bl, b.v.x, b.v.z); } }
-        if (hit) { scene.remove(b.m); bullets.splice(i, 1); }
+        if (hit) { if (b.life > 0) spawnImpact(b.m.position.clone()); scene.remove(b.m); bullets.splice(i, 1); }
       }
       for (let i = missiles.length - 1; i >= 0; i--) {
         const m = missiles[i]; m.life -= dt;
@@ -26724,13 +26859,14 @@ const ArchHelpers = {
           m.m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), m.v.clone().normalize());
         }
         m.m.position.addScaledVector(m.v, dt);
+        if ((m.trailT = (m.trailT || 0) + dt) > .045) { m.trailT = 0; puff(m.m.position.clone(), 0xd8dee9, 1.5, .7, new THREE.Vector3(0, 1.5, 0), 1.9); }
         let hit = m.life <= 0 || m.m.position.y < terrainH(m.m.position.x, m.m.position.z);
         for (let j = drones.length - 1; j >= 0 && !hit; j--) if (m.m.position.distanceTo(drones[j].mesh.position) < 30) { destroyDrone(drones[j]); hit = true; }
         if (!hit) { const bl = buildingAt(m.m.position.x, m.m.position.y, m.m.position.z); if (bl) { hit = true; toppleBuilding(bl, m.v.x, m.v.z); } }
-        if (hit) { spawnExplosion(m.m.position.clone(), 1.6); sfx.boom(); scene.remove(m.m); missiles.splice(i, 1); }
+        if (hit) { spawnExplosion(m.m.position.clone(), 1.6); scene.remove(m.m); missiles.splice(i, 1); }
       }
       for (let i = booms.length - 1; i >= 0; i--) {
-        const b = booms[i]; b.t += dt; b.m.scale.setScalar((2 + b.t * 48) * b.sc); b.m.material.opacity = Math.max(0, 1 - b.t * 1.6);
+        const b = booms[i]; b.t += dt; b.m.scale.setScalar((2 + Math.max(0, b.t) * 48) * b.sc); b.m.material.opacity = Math.max(0, 1 - b.t * 1.6);
         if (b.t > .65) { scene.remove(b.m); booms.splice(i, 1); }
       }
       updateBombs(dt);
@@ -26774,6 +26910,7 @@ const ArchHelpers = {
         camLook.copy(new THREE.Vector3(0, 1.5, -24).applyQuaternion(lq).applyQuaternion(camQ).add(rPos));
       }
       cam.position.copy(camPos);
+      if (shake.t > 0) { shake.t -= dt; const kk = Math.max(0, shake.t) * shake.amp; cam.position.x += (Math.random() - .5) * kk; cam.position.y += (Math.random() - .5) * kk; cam.position.z += (Math.random() - .5) * kk; }
       cam.up.set(0, 1, 0);
       cam.lookAt(camLook);
       if (S.camMode === 1) { cam.up.set(0, 1, 0).applyQuaternion(rQ); cam.lookAt(camLook); }
