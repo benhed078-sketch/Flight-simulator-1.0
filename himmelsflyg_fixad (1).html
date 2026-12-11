@@ -22491,7 +22491,7 @@ const ArchHelpers = {
       if (cockpit) scene.remove(cockpit);
       const g = new THREE.Group();
       const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: .8 });
-      const frame = new THREE.MeshStandardMaterial({ color: id === 1 ? 0x334155 : 0xe5e7eb, roughness: .6, metalness: .2 });
+      const frame = new THREE.MeshStandardMaterial({ color: (id === 2 || id === 3) ? 0xe5e7eb : 0x334155, roughness: .6, metalness: .2 });
       const black = new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: .7 });
       const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; gaugeCtx = cv.getContext('2d');
@@ -22500,13 +22500,22 @@ const ArchHelpers = {
       add(new THREE.BoxGeometry(id === 1 ? 1.0 : 1.9, .42, .35), dark, 0, dashY - .02, dashZ - .14);
       add(new THREE.BoxGeometry(id === 1 ? 1.05 : 1.95, .05, .3), black, 0, dashY + .2, dashZ - .1);
       add(new THREE.PlaneGeometry(id === 1 ? .92 : 1.2, id === 1 ? .23 : .3), new THREE.MeshBasicMaterial({ map: gaugeTex, toneMapped: false }), 0, dashY, dashZ + .035, -.25);
-      if (id === 1) {
+      if (id === 1 || id === 4 || id === 5) {
+        // Jetcockpit: mörk ram, HUD med pitch ladder, centrisk spak (Gripen, F/A-18, B-2)
         add(new THREE.TorusGeometry(.62, .025, 8, 24, Math.PI), frame, 0, -.12, -.72);
         add(new THREE.BoxGeometry(.03, .03, 1.6), frame, 0, .5, -.05);
         const hc = document.createElement('canvas'); hc.width = 256; hc.height = 256; hudCtx = hc.getContext('2d');
         hudTex = new THREE.CanvasTexture(hc);
         add(new THREE.PlaneGeometry(.3, .3), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false, toneMapped: false }), 0, .02, -.62);
         add(new THREE.BoxGeometry(.32, .015, .06), black, 0, -.13, -.62);
+        // Tonat kanopyglas + sidokonsoler med MFD-skärmar (F/A-18 & B-2)
+        if (id === 4 || id === 5) {
+          add(new THREE.PlaneGeometry(1.5, 1.05), new THREE.MeshBasicMaterial({ color: 0x9ec9ee, transparent: true, opacity: .07, depthWrite: false }), 0, .2, -.98, .32);
+          [-1, 1].forEach(sd => {
+            add(new THREE.BoxGeometry(.34, .05, .5), dark, sd * .58, -.16, -.6);
+            add(new THREE.PlaneGeometry(.28, .2), new THREE.MeshBasicMaterial({ color: 0x0c4a6e, toneMapped: false }), sd * .58, -.12, -.35, -.9);
+          });
+        }
         yoke = new THREE.Group(); yoke.position.set(0, -.62, -.38);
         const st = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, .28, 8), black); st.position.y = .14; yoke.add(st);
         const grip = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .09, 8), dark); grip.position.y = .3; yoke.add(grip);
@@ -22599,7 +22608,7 @@ const ArchHelpers = {
       if (!on) return;
       cockpit.position.copy(camBase); cockpit.quaternion.copy(S.q);
       if (yoke) {
-        if (currentId === 1) yoke.rotation.set(S.ci.p * .25, 0, -S.ci.r * .3);
+        if (currentId === 1 || currentId === 4 || currentId === 5) yoke.rotation.set(S.ci.p * .25, 0, -S.ci.r * .3);
         else { yoke.rotation.set(0, 0, -S.ci.r * .7); yoke.position.z = -.48 + S.ci.p * .06; }
       }
       if (++gFrame % 2 === 0) drawGauges();

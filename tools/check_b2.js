@@ -22,7 +22,7 @@ ok(game.includes('{ 1: 6.5, 2: 5.6, 3: 16.5, 4: 9, 5: 20 }'), 'byggnadskollision
 ok(game.includes('{ 1: 8, 2: 4.5, 3: 15, 4: 9, 5: 14 }'), 'byggnadskollisions-längd har id 5');
 ok(/maxS = currentId === 2 \? 300 : currentId === 1 \|\| currentId === 4 \? 2000 : currentId === 5 \? 800 : 1200/.test(game), 'hastighetsmätare maxS har id 5 (800)');
 ok(/const vr = \{ 1: 250, 2: 105, 3: 270, 4: 260, 5: 200 \}\[currentId\];/.test(game), 'rotationshastighet (vr) har id 5');
-ok(!/currentId === 1 \|\| currentId === 4 \|\| currentId === 5/.test(game), 'B-2 har ingen motorkraftboost (AB saknas)');
+ok(/const ab = \(currentId === 1 \|\| currentId === 4\) && S\.throttle > \.9;/.test(game) && !/const ab = \(currentId === 1 \|\| currentId === 4 \|\| currentId === 5\)/.test(game), 'B-2 har ingen motorkraftboost (AB gäller bara Gripen & F/A-18)');
 ok(/const span = currentId === 3 \? 34 : currentId === 5 \? 20 : currentId === 4 \? 9 : currentId === 1 \? 8\.4 : 11;/.test(game), 'träff-span har id 5');
 ok(/\{ 1: 280, 2: 100, 3: 250, 4: 270, 5: 240 \} : \{ 1: 400, 2: 150, 3: 360, 4: 380, 5: 330 \}/.test(game), 'minLandKmh (lätt/avancerat) har id 5');
 ok(/const VAPP = \{ 1: 72, 2: 33, 3: 74, 4: 68, 5: 64 \};/.test(game), 'VAPP för autoland har id 5');

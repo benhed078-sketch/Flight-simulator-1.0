@@ -77,7 +77,13 @@ ok(/kan inte starta en testning under en pågående resa/.test(game), 'Testning 
 // 10. Hjälptexten nämner bomb + testning
 ok(/B-2:<\/b> Space fäll bomb · <b>🏆-knappen:<\/b> testning/.test(html), 'Hjälptexten dokumenterar bombtangenten och testläget');
 
-// 11. Syntaxkontroll: node --check på båda skriptblocken
+// 11. Fin cockpitvy: jetcockpit med HUD för F/A-18 & B-2 (inte Cessna-stil med styrspak)
+ok(/if \(id === 1 \|\| id === 4 \|\| id === 5\) \{[\s\S]{0,80}Jetcockpit/.test(game), 'F/A-18 & B-2 får jetcockpit (samma stil som Gripen) i pilotvyn');
+ok(/\(id === 2 \|\| id === 3\) \? 0xe5e7eb : 0x334155/.test(game), 'Jet-ramar är mörka, bara Cessna/737 har ljus ram');
+ok(/Tonat kanopyglas \+ sidokonsoler[\s\S]{0,700}0x0c4a6e/.test(game), 'F/A-18 & B-2 har tonat kanopyglas + sidokonsoler med MFD-skärmar');
+ok(/if \(currentId === 1 \|\| currentId === 4 \|\| currentId === 5\) yoke\.rotation\.set\(S\.ci\.p \* \.25/.test(game), 'Spaken (inte styrspaken) rör sig med styrintaget i alla jetcockpits');
+
+// 12. Syntaxkontroll: node --check på båda skriptblocken
 for (const [name, src] of [['block 1', game], ['block 2', systems]]) {
   const tmp = path.join(require('os').tmpdir(), `hf-test-block-${name.includes('1') ? 1 : 2}.js`);
   fs.writeFileSync(tmp, src);
