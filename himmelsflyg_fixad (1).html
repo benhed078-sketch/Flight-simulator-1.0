@@ -22502,6 +22502,20 @@ const ArchHelpers = {
         5: { id: 'b2', type: 'stealth', dualSeat: true, hasHUD: true, glassTint: 0xfde68a, hullColor: 0x1e222d, frameColor: 0x11141c, interiorColor: 0x0d1017, seatColor: 0x181c26, hasCanards: false }
       };
 
+      // roundRect-polyfill för äldre webbläsare (krävs av PFD-texturen)
+      if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D.prototype.roundRect) {
+        CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+          r = Math.min(r, w * 0.5, h * 0.5);
+          this.moveTo(x + r, y);
+          this.arcTo(x + w, y, x + w, y + h, r);
+          this.arcTo(x + w, y + h, x, y + h, r);
+          this.arcTo(x, y + h, x, y, r);
+          this.arcTo(x, y, x + w, y, r);
+          this.closePath();
+          return this;
+        };
+      }
+
       function createSurfaceBumpTexture(mode) {
         const canvas = document.createElement('canvas');
         canvas.width = 256;
@@ -23097,9 +23111,6 @@ const ArchHelpers = {
       // =========================================================================
       // HUVUDBYGGARE FÖR 3D-COCKPITMODELLEN
       // =========================================================================
-      let modelRoot = new THREE.Group();
-      scene.add(modelRoot);
-      let activeGlassMat = null;
 
 
 function buildCockpitModel(modelId) {
