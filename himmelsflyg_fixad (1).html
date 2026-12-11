@@ -22487,60 +22487,1263 @@ const ArchHelpers = {
     // PILOTVY: cockpit med levande instrument
     // =====================================================================
     let cockpit = null, gaugeCtx = null, gaugeTex = null, hudCtx = null, hudTex = null, yoke = null, gFrame = 0;
+    // =====================================================================
+    // COCKPIT STUDIO – detaljerade 3D-cockpits (porterade från 3D-cockpitmodell-studion).
+    // Bygger endast geometri för pilotvyn – påverkar aldrig planets exteriörmodeller.
+    // =====================================================================
+    const cockpitStudio = (function () {
+      let csRoot = null, csStick = null, csThrottle = null;
+      const csYokes = [];
+      const SPECS = {
+        1: { id: 'gripen', type: 'fighter', dualSeat: false, hasHUD: true, glassTint: 0x7dd3fc, hullColor: 0x334155, frameColor: 0x1e293b, interiorColor: 0x141922, seatColor: 0x1f2937, hasCanards: true },
+        2: { id: 'cessna', type: 'ga', dualSeat: true, hasHUD: false, glassTint: 0xe0f2fe, hullColor: 0xf1f5f9, frameColor: 0xcbd5e1, interiorColor: 0x334155, seatColor: 0x475569, hasCanards: false },
+        3: { id: 'boeing', type: 'airliner', dualSeat: true, hasHUD: false, glassTint: 0xbae6fd, hullColor: 0xe2e8f0, frameColor: 0x64748b, interiorColor: 0x334155, seatColor: 0x3b4252, hasCanards: false },
+        4: { id: 'hornet', type: 'fighter', dualSeat: false, hasHUD: true, glassTint: 0x93c5fd, hullColor: 0x475569, frameColor: 0x1e293b, interiorColor: 0x161e2b, seatColor: 0x1f2937, hasCanards: false },
+        5: { id: 'b2', type: 'stealth', dualSeat: true, hasHUD: true, glassTint: 0xfde68a, hullColor: 0x1e222d, frameColor: 0x11141c, interiorColor: 0x0d1017, seatColor: 0x181c26, hasCanards: false }
+      };
+
+      function createSurfaceBumpTexture(mode) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+
+        if (mode === 'carbon') {
+          ctx.fillStyle = '#555555';
+          ctx.fillRect(0, 0, 256, 256);
+          for (let y = 0; y < 256; y += 8) {
+            for (let x = 0; x < 256; x += 8) {
+              ctx.fillStyle = ((x + y) / 8) % 2 === 0 ? '#787878' : '#383838';
+              ctx.fillRect(x, y, 4, 4);
+              ctx.fillRect(x + 4, y + 4, 4, 4);
+            }
+          }
+        } else {
+          // Borstad flygplansplåt med panellinjer och nitar
+          ctx.fillStyle = '#808080';
+          ctx.fillRect(0, 0, 256, 256);
+          ctx.strokeStyle = '#6c6c6c';
+          ctx.lineWidth = 1;
+          for (let y = 0; y < 256; y += 3) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(256, y);
+            ctx.stroke();
+          }
+          // Panellinjer
+          ctx.strokeStyle = '#454545';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(4, 4, 248, 248);
+          ctx.beginPath();
+          ctx.moveTo(0, 128);
+          ctx.lineTo(256, 128);
+          ctx.moveTo(128, 0);
+          ctx.lineTo(128, 256);
+          ctx.stroke();
+
+          // Nitar längs panellinjerna
+          ctx.fillStyle = '#b8b8b8';
+          for (let i = 14; i < 246; i += 16) {
+            for (const offset of [12, 120, 136, 244]) {
+              ctx.beginPath();
+              ctx.arc(i, offset, 1.6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.arc(offset, i, 1.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(3, 3);
+        return tex;
+      }
+
+
+      const metalBumpTex = createSurfaceBumpTexture('metal');
+      const carbonBumpTex = createSurfaceBumpTexture('carbon');
+
+      function createScreenTexture(drawFn, w = 512, h = 512) {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        drawFn(ctx, w, h);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.minFilter = THREE.LinearFilter;
+        return tex;
+      }
+
+
+      const pfdTexture = createScreenTexture((ctx) => {
+        ctx.fillStyle = '#060c18';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Konstgjord horisont med gradering
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(112, 92, 288, 288, 28);
+        ctx.clip();
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(100, 80, 312, 156);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(100, 236, 312, 156);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(100, 236);
+        ctx.lineTo(412, 236);
+        ctx.stroke();
+
+        ctx.lineWidth = 2;
+        for (const dy of [-60, -30, 30, 60]) {
+          ctx.beginPath();
+          ctx.moveTo(215, 236 + dy);
+          ctx.lineTo(297, 236 + dy);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Gul flygplansreferens i mitten
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(185, 236);
+        ctx.lineTo(238, 236);
+        ctx.lineTo(256, 252);
+        ctx.lineTo(274, 236);
+        ctx.lineTo(327, 236);
+        ctx.stroke();
+
+        // Fart- och höjdband på sidorna
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(24, 92, 74, 288);
+        ctx.fillRect(414, 92, 74, 288);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(24, 92, 74, 288);
+        ctx.strokeRect(414, 92, 74, 288);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.font = 'bold 18px "JetBrains Mono", monospace';
+        ctx.fillText('IAS', 42, 118);
+        ctx.fillText('ALT', 432, 118);
+        ctx.fillStyle = '#22ff88';
+        ctx.fillText('420', 40, 242);
+        ctx.fillText('280', 430, 242);
+
+        // HSI-kompass längst ned
+        ctx.strokeStyle = '#94a3b8';
+        ctx.beginPath();
+        ctx.arc(256, 470, 72, Math.PI, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText('HDG 345°', 214, 455);
+
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(8, 8, 496, 496);
+      });
+
+
+      const mfdSystemTexture = createScreenTexture((ctx) => {
+        ctx.fillStyle = '#050b14';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(14, 14, 484, 484);
+
+        ctx.fillStyle = '#34d399';
+        ctx.font = 'bold 20px "JetBrains Mono", monospace';
+        ctx.fillText('TAKTISK RADAR & SYSTEM', 32, 48);
+
+        // Radarbågar & sveplinje
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.32)';
+        ctx.lineWidth = 2;
+        for (const r of [70, 135, 200]) {
+          ctx.beginPath();
+          ctx.arc(256, 310, r, Math.PI, 0);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(256, 310);
+        ctx.lineTo(135, 145);
+        ctx.moveTo(256, 310);
+        ctx.lineTo(377, 145);
+        ctx.moveTo(256, 310);
+        ctx.lineTo(315, 120);
+        ctx.stroke();
+
+        // Motortelemetri-staplar nedtill
+        const gauges = [
+          { label: 'N1', val: 0.86, x: 52, col: '#22ff88' },
+          { label: 'EGT', val: 0.72, x: 162, col: '#38bdf8' },
+          { label: 'FUEL', val: 0.91, x: 272, col: '#facc15' },
+          { label: 'HYD', val: 0.95, x: 382, col: '#34d399' }
+        ];
+        for (const g of gauges) {
+          ctx.strokeStyle = '#334155';
+          ctx.strokeRect(g.x, 355, 76, 105);
+          ctx.fillStyle = g.col;
+          const h = 95 * g.val;
+          ctx.fillRect(g.x + 5, 455 - h, 66, h);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = 'bold 16px "JetBrains Mono", monospace';
+          ctx.fillText(g.label, g.x + 16, 482);
+        }
+      });
+
+
+      const fmcScreenTexture = createScreenTexture((ctx) => {
+        ctx.fillStyle = '#050910';
+        ctx.fillRect(0, 0, 512, 512);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(8, 8, 496, 496);
+
+        ctx.fillStyle = '#22ff88';
+        ctx.font = 'bold 22px "JetBrains Mono", monospace';
+        ctx.fillText('ACT RTE 1   ESSA-LSZH', 28, 48);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('1L  FL360      0.79M', 28, 102);
+        ctx.fillText('2L  ARN        342°', 28, 152);
+        ctx.fillText('3L  HAM        214°', 28, 202);
+        ctx.fillText('4L  ZUE        188°', 28, 252);
+
+        // CDU-knappsats nedtill
+        ctx.fillStyle = '#1e293b';
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 6; c++) {
+            ctx.fillRect(32 + c * 76, 290 + r * 48, 62, 36);
+          }
+        }
+      });
+
+
+      function createRoundedRectShape(w, h, r) {
+        const shape = new THREE.Shape();
+        const rad = Math.min(r, w * 0.46, h * 0.46);
+        const hw = w * 0.5;
+        const hh = h * 0.5;
+        shape.moveTo(-hw + rad, -hh);
+        shape.lineTo(hw - rad, -hh);
+        shape.absarc(hw - rad, -hh + rad, rad, -Math.PI * 0.5, 0, false);
+        shape.lineTo(hw, hh - rad);
+        shape.absarc(hw - rad, hh - rad, rad, 0, Math.PI * 0.5, false);
+        shape.lineTo(-hw + rad, hh);
+        shape.absarc(-hw + rad, hh - rad, rad, Math.PI * 0.5, Math.PI, false);
+        shape.lineTo(-hw, -hh + rad);
+        shape.absarc(-hw + rad, -hh + rad, rad, Math.PI, Math.PI * 1.5, false);
+        return shape;
+      }
+
+      function bendGeometryCylindrical(geo, bendRadius) {
+        if (!bendRadius) return;
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const theta = x / bendRadius;
+          pos.setX(i, Math.sin(theta) * bendRadius);
+          pos.setZ(i, z + (Math.cos(theta) - 1) * bendRadius);
+        }
+        pos.needsUpdate = true;
+        geo.computeVertexNormals();
+      }
+
+      // Skapar ett detaljrikt rundat cockpitfönster med fasad metallram, inre gummilist och glas
+      function createRoundedWindow({ width, height, radius, border, depth, bendRadius = 0, frameMat, glassMat, sealMat }) {
+        const winGroup = new THREE.Group();
+        const outerShape = createRoundedRectShape(width, height, radius);
+        const innerShape = createRoundedRectShape(
+          width - border * 2,
+          height - border * 2,
+          Math.max(0.015, radius - border * 0.72)
+        );
+        outerShape.holes.push(innerShape);
+
+        const frameGeo = new THREE.ExtrudeGeometry(outerShape, {
+          depth,
+          bevelEnabled: true,
+          bevelThickness: 0.009,
+          bevelSize: 0.008,
+          bevelSegments: 3,
+          curveSegments: 32
+        });
+        frameGeo.translate(0, 0, -depth * 0.5);
+        bendGeometryCylindrical(frameGeo, bendRadius);
+
+        const glassGeo = new THREE.ShapeGeometry(innerShape, 32);
+        bendGeometryCylindrical(glassGeo, bendRadius);
+
+        const frameMesh = new THREE.Mesh(frameGeo, frameMat);
+        const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+        winGroup.add(frameMesh, glassMesh);
+
+        // Inre gummitätning / fönsterlist för extra djup
+        if (sealMat) {
+          const sealOuter = createRoundedRectShape(width - border * 1.65, height - border * 1.65, Math.max(0.018, radius - border * 0.6));
+          sealOuter.holes.push(innerShape);
+          const sealGeo = new THREE.ExtrudeGeometry(sealOuter, { depth: depth * 0.65, bevelEnabled: false, curveSegments: 28 });
+          sealGeo.translate(0, 0, -depth * 0.38);
+          bendGeometryCylindrical(sealGeo, bendRadius);
+          winGroup.add(new THREE.Mesh(sealGeo, sealMat));
+        }
+
+        return winGroup;
+      }
+
+      // Skapar en mjukt svängd huvbåge eller fönsterstolpe längs en 3D-kurva
+      function createCurvedArchTube(pts, radius, mat, segs = 48) {
+        const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p[0], p[1], p[2])));
+        return new THREE.Mesh(new THREE.TubeGeometry(curve, segs, radius, 16, false), mat);
+      }
+
+      // Bygger en rad med 3D-vippströmbrytare, vridreglage och belysta knappar
+      function createSwitchBank(rows, cols, spacingX, spacingZ, frameMat, rubberMat) {
+        const group = new THREE.Group();
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.22 });
+        const redGuardMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35 });
+        const ledGreenMat = new THREE.MeshBasicMaterial({ color: 0x22ff88 });
+        const ledAmberMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = (c - (cols - 1) * 0.5) * spacingX;
+            const z = (r - (rows - 1) * 0.5) * spacingZ;
+            const kind = (r * 7 + c * 3) % 5;
+
+            if (kind === 0 || kind === 1) {
+              // Vippströmbrytare i metall med mutterfot
+              const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.004, 6), frameMat);
+              nut.position.set(x, 0.002, z);
+              const toggle = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0022, 0.015, 8), chromeMat);
+              toggle.position.set(x, 0.009, z);
+              toggle.rotation.x = ((r + c) % 2 === 0 ? 1 : -1) * 0.35;
+              group.add(nut, toggle);
+            } else if (kind === 2) {
+              // Vridreglage (Rotary knob)
+              const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.0075, 0.0085, 0.011, 14), rubberMat);
+              knob.position.set(x, 0.0055, z);
+              const pointer = new THREE.Mesh(new THREE.BoxGeometry(0.002, 0.002, 0.008), chromeMat);
+              pointer.position.set(x, 0.0115, z - 0.002);
+              group.add(knob, pointer);
+            } else if (kind === 3) {
+              // Belyst tryckknapp
+              const btn = new THREE.Mesh(
+                new THREE.BoxGeometry(0.011, 0.006, 0.011),
+                (r + c) % 2 === 0 ? ledGreenMat : ledAmberMat
+              );
+              btn.position.set(x, 0.003, z);
+              group.add(btn);
+            } else {
+              // Rött säkerhetsskydd (Guarded switch)
+              const guard = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.013, 0.016), redGuardMat);
+              guard.position.set(x, 0.0065, z);
+              group.add(guard);
+            }
+          }
+        }
+        return group;
+      }
+
+      // Bygger detaljrika roderpedaler i fotutrymmet
+      function createRudderPedals(frameMat, rubberMat) {
+        const pedals = new THREE.Group();
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.8, roughness: 0.25 });
+
+        for (const side of [-1, 1]) {
+          const pGroup = new THREE.Group();
+          pGroup.position.set(side * 0.13, 0.24, -0.50);
+
+          // Bärarm från golvet
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.22, 10), frameMat);
+          arm.position.set(0, -0.05, -0.02);
+          arm.rotation.x = -0.35;
+          pGroup.add(arm);
+
+          // Räfflad fotplatta
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.13, 0.016), rubberMat);
+          plate.rotation.x = -0.28;
+          pGroup.add(plate);
+
+          // Toppfäste för tåbroms
+          const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.09, 10), chromeMat);
+          topBar.rotation.z = Math.PI * 0.5;
+          topBar.position.set(0, 0.055, 0.01);
+          pGroup.add(topBar);
+
+          pedals.add(pGroup);
+        }
+        return pedals;
+      }
+
+      // Bygger gasreglage / mittpiedestal beroende på flygplanstyp
+      function createThrottleAssembly(spec, frameMat, rubberMat, interiorMat) {
+        const group = new THREE.Group();
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+        const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+
+        if (spec.type === 'fighter') {
+          // HOTAS-gasreglage på vänster konsol
+          const base = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.24), frameMat);
+          base.position.set(-0.45, 0.55, -0.16);
+          group.add(base);
+
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.11, 0.03), chromeMat);
+          arm.position.set(-0.45, 0.61, -0.18);
+          arm.rotation.x = 0.28;
+          group.add(arm);
+
+          const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 0.11, 14), rubberMat);
+          grip.rotation.z = Math.PI * 0.5;
+          grip.position.set(-0.44, 0.66, -0.20);
+          group.add(grip);
+          csThrottle = grip;
+
+          // Tumhattar och reglage på gashandtaget
+          const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.007, 0.012, 10), redMat);
+          hat.position.set(-0.40, 0.675, -0.21);
+          group.add(hat);
+
+        } else if (spec.type === 'airliner') {
+          // Boeing 737-800 Mittpiedestal med dubbla gasreglage, reversering, klaffar & trimhjul
+          const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.92), interiorMat);
+          consoleBox.position.set(0, 0.34, -0.06);
+          group.add(consoleBox);
+
+          // Dubbla trimhjul på sidorna av piedestalen
+          for (const side of [-1, 1]) {
+            const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.022, 28), rubberMat);
+            wheel.rotation.z = Math.PI * 0.5;
+            wheel.position.set(side * 0.172, 0.42, -0.14);
+            group.add(wheel);
+
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.21, 0.014), chromeMat);
+            stripe.position.set(side * 0.172, 0.42, -0.14);
+            stripe.rotation.x = 0.4;
+            group.add(stripe);
+          }
+
+          // Dubbla gasreglage (Thrust levers) + Reverse thrust-handtag
+          for (const tx of [-0.035, 0.035]) {
+            const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.16, 0.024), chromeMat);
+            stalk.position.set(tx, 0.53, -0.22);
+            stalk.rotation.x = 0.32;
+            group.add(stalk);
+
+            const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.055, 14), rubberMat);
+            knob.rotation.z = Math.PI * 0.5;
+            knob.position.set(tx, 0.60, -0.25);
+            group.add(knob);
+
+            const revLever = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.06, 0.014), chromeMat);
+            revLever.position.set(tx, 0.58, -0.22);
+            revLever.rotation.x = -0.25;
+            group.add(revLever);
+          }
+
+          // Speedbrake-spak till vänster & Klaffspak (Flaps) till höger
+          const spdBrake = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.13, 12), frameMat);
+          spdBrake.position.set(-0.10, 0.52, -0.18);
+          spdBrake.rotation.x = 0.15;
+          group.add(spdBrake);
+
+          const flapLever = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.13, 12), chromeMat);
+          flapLever.position.set(0.10, 0.52, -0.16);
+          flapLever.rotation.x = 0.38;
+          group.add(flapLever);
+
+          // Dubbla FMC CDU-skärmar längre fram på piedestalen
+          for (const fx of [-0.085, 0.085]) {
+            const fmc = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.125, 0.16),
+              new THREE.MeshBasicMaterial({ map: fmcScreenTexture })
+            );
+            fmc.position.set(fx, 0.485, -0.37);
+            fmc.rotation.x = -Math.PI * 0.42;
+            group.add(fmc);
+          }
+
+        } else if (spec.type === 'ga') {
+          // Cessna 172S: Vernier push-pull gas (svart), blandning (röd) och förvärmning
+          const throttleShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.08, 10), chromeMat);
+          throttleShaft.rotation.x = Math.PI * 0.5;
+          throttleShaft.position.set(-0.04, 0.42, -0.38);
+          const throttleKnob = new THREE.Mesh(new THREE.SphereGeometry(0.020, 14, 14), rubberMat);
+          throttleKnob.position.set(-0.04, 0.42, -0.34);
+
+          const mixShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 10), chromeMat);
+          mixShaft.rotation.x = Math.PI * 0.5;
+          mixShaft.position.set(0.04, 0.42, -0.385);
+          const mixKnob = new THREE.Mesh(new THREE.SphereGeometry(0.020, 14, 14), redMat);
+          mixKnob.position.set(0.04, 0.42, -0.35);
+
+          // Trimhjul & bränsleväljare på mittkonsolen
+          const trimWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.016, 20), rubberMat);
+          trimWheel.rotation.z = Math.PI * 0.5;
+          trimWheel.position.set(0, 0.30, -0.25);
+
+          group.add(throttleShaft, throttleKnob, mixShaft, mixKnob, trimWheel);
+        } else {
+          // B-2 Spirit: Fyra stealth-gasreglage på mittkonsolen
+          for (let i = 0; i < 4; i++) {
+            const tx = -0.06 + i * 0.04;
+            const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.13, 0.022), frameMat);
+            stalk.position.set(tx, 0.51, -0.22);
+            stalk.rotation.x = 0.25;
+            const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.022, 0.042), rubberMat);
+            grip.position.set(tx, 0.57, -0.24);
+            group.add(stalk, grip);
+          }
+        }
+        return group;
+      }
+
+      // Bygger en mycket detaljrik ergonomisk pilotstol / katapultstol
+      function createPilotSeat(isFighter, seatMat, cushionMat, frameMat) {
+        const seat = new THREE.Group();
+        const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.22 });
+        const beltMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.82 });
+        const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35 });
+
+        // Sittkorg / chassi
+        const bucket = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.10, 0.47), frameMat);
+        bucket.position.set(0, 0.21, 0.04);
+        seat.add(bucket);
+
+        // Segmenterad sittdyna med lårstöd
+        const pan = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.065, 0.43), cushionMat);
+        pan.position.set(0, 0.26, 0.04);
+        seat.add(pan);
+
+        // Ryggstöd + räfflade ländryggskuddar
+        const backFrame = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.65, 0.07), frameMat);
+        backFrame.position.set(0, 0.57, 0.25);
+        backFrame.rotation.x = -0.18;
+        seat.add(backFrame);
+
+        for (let pad = 0; pad < 3; pad++) {
+          const lumbar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.17, 0.045), cushionMat);
+          lumbar.position.set(0, 0.39 + pad * 0.18, 0.21 - pad * 0.032);
+          lumbar.rotation.x = -0.18;
+          seat.add(lumbar);
+        }
+
+        // Sidostöd (bolsters) längs rygg och sits
+        for (const s of [-1, 1]) {
+          const bolster = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.58, 0.16), seatMat);
+          bolster.position.set(s * 0.22, 0.55, 0.20);
+          bolster.rotation.x = -0.18;
+          seat.add(bolster);
+
+          if (!isFighter) {
+            // Fällbara armstöd på trafikflyg och GA
+            const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.32), cushionMat);
+            armrest.position.set(s * 0.245, 0.43, 0.06);
+            seat.add(armrest);
+          }
+        }
+
+        // Nackstöd & bromsskärmspaket (Headbox)
+        const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.20, 0.13), frameMat);
+        headrest.position.set(0, 0.94, 0.30);
+        headrest.rotation.x = -0.12;
+        seat.add(headrest);
+
+        const headPad = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.04), cushionMat);
+        headPad.position.set(0, 0.94, 0.23);
+        headPad.rotation.x = -0.12;
+        seat.add(headPad);
+
+        // 5-punkts bältesremmar + centralt snabbspänne i metall
+        for (const bx of [-0.095, 0.095]) {
+          const shoulderStrap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.56, 0.016), beltMat);
+          shoulderStrap.position.set(bx, 0.59, 0.18);
+          shoulderStrap.rotation.x = -0.18;
+          seat.add(shoulderStrap);
+
+          const lapStrap = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.016, 0.24), beltMat);
+          lapStrap.position.set(bx * 1.15, 0.30, 0.06);
+          lapStrap.rotation.y = bx > 0 ? -0.35 : 0.35;
+          seat.add(lapStrap);
+        }
+
+        const buckle = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.018, 16), chromeMat);
+        buckle.position.set(0, 0.31, 0.02);
+        seat.add(buckle);
+
+        // Katapultstolens säkerhetsdetaljer på stridsflygplan
+        if (isFighter) {
+          const ejectHandle = new THREE.Mesh(new THREE.TorusGeometry(0.034, 0.0085, 10, 18), yellowMat);
+          ejectHandle.position.set(0, 0.25, -0.19);
+          ejectHandle.rotation.x = 0.42;
+          seat.add(ejectHandle);
+
+          // Sidostyrskenor bakom stolen
+          for (const rx of [-0.15, 0.15]) {
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.85, 0.035), chromeMat);
+            rail.position.set(rx, 0.62, 0.31);
+            rail.rotation.x = -0.18;
+            seat.add(rail);
+          }
+        }
+
+        return seat;
+      }
+
+      // =========================================================================
+      // HUVUDBYGGARE FÖR 3D-COCKPITMODELLEN
+      // =========================================================================
+      let modelRoot = new THREE.Group();
+      scene.add(modelRoot);
+      let activeGlassMat = null;
+
+
+function buildCockpitModel(modelId) {
+        const spec = SPECS[modelId] || SPECS[1];
+        const root = new THREE.Group();
+        csRoot = root;
+
+        // Material med procedurala bump-kartor för metallpaneler och kolfiber
+        const hullMat = new THREE.MeshStandardMaterial({
+          color: spec.hullColor,
+          roughness: 0.40,
+          metalness: 0.56,
+          bumpMap: metalBumpTex,
+          bumpScale: 0.0035
+        });
+        const frameMat = new THREE.MeshStandardMaterial({
+          color: spec.frameColor,
+          roughness: 0.34,
+          metalness: 0.72
+        });
+        const interiorMat = new THREE.MeshStandardMaterial({
+          color: spec.interiorColor,
+          roughness: 0.74,
+          metalness: 0.24,
+          bumpMap: carbonBumpTex,
+          bumpScale: 0.0025
+        });
+        const rubberMat = new THREE.MeshStandardMaterial({
+          color: 0x0f131a,
+          roughness: 0.88,
+          metalness: 0.08
+        });
+        const chromeMat = new THREE.MeshStandardMaterial({
+          color: 0xe2e8f0,
+          roughness: 0.22,
+          metalness: 0.86
+        });
+        const seatMat = new THREE.MeshStandardMaterial({
+          color: spec.seatColor,
+          roughness: 0.74
+        });
+        const cushionMat = new THREE.MeshStandardMaterial({
+          color: 0x27303f,
+          roughness: 0.84
+        });
+        const glassMat = new THREE.MeshPhysicalMaterial({
+          color: spec.glassTint,
+          transparent: true,
+          opacity: 0.22,
+          roughness: 0.04,
+          metalness: 0.12,
+          clearcoat: 1.0,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        
+
+        // 1. Yttre flygplanskropp / nossektion med panellinjer & pitotrör
+        const hullWidth = spec.dualSeat ? 0.76 : 0.62;
+        const lowerFuselage = new THREE.Mesh(
+          new THREE.CylinderGeometry(hullWidth, hullWidth * 0.92, 1.50, 44, 1, false, Math.PI * 0.5, Math.PI),
+          hullMat
+        );
+        lowerFuselage.rotation.z = Math.PI * 0.5;
+        lowerFuselage.rotation.y = Math.PI * 0.5;
+        lowerFuselage.position.set(0, 0.64, 0.02);
+        root.add(lowerFuselage);
+
+        // Aerodynamisk noskon med skarvad radomring
+        const noseCone = new THREE.Mesh(new THREE.ConeGeometry(hullWidth * 0.98, 1.58, 44), hullMat);
+        noseCone.rotation.x = -Math.PI * 0.5;
+        noseCone.scale.set(1.0, 1.0, 0.78);
+        noseCone.position.set(0, 0.44, -1.50);
+        root.add(noseCone);
+
+        const radomeRing = new THREE.Mesh(
+          new THREE.TorusGeometry(hullWidth * 0.64, 0.008, 10, 40),
+          frameMat
+        );
+        radomeRing.scale.set(1.0, 0.78, 1.0);
+        radomeRing.position.set(0, 0.44, -1.24);
+        root.add(radomeRing);
+
+        // Pitotrör och AOA-givare på sidorna av nosen
+        for (const side of [-1, 1]) {
+          const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.009, 0.22, 10), chromeMat);
+          pitot.rotation.x = Math.PI * 0.5;
+          pitot.position.set(side * (hullWidth * 0.72), 0.46, -1.25);
+          root.add(pitot);
+
+          const aoaVane = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.006, 0.045), chromeMat);
+          aoaVane.position.set(side * (hullWidth * 0.88), 0.50, -0.82);
+          root.add(aoaVane);
+        }
+
+        // Bakre skottvägg som sluter cockpitsektionen snyggt bakåt
+        const rearBulkhead = new THREE.Mesh(new THREE.CylinderGeometry(hullWidth, hullWidth, 0.12, 44), hullMat);
+        rearBulkhead.rotation.x = Math.PI * 0.5;
+        rearBulkhead.position.set(0, 0.64, 0.72);
+        root.add(rearBulkhead);
+
+        // 2. Interiör: Cockpitgolv, fotutrymme, roderpedaler & sidokonsoler med 3D-brytare
+        const floor = new THREE.Mesh(new THREE.BoxGeometry(hullWidth * 1.75, 0.06, 1.40), interiorMat);
+        floor.position.set(0, 0.14, 0.02);
+        root.add(floor);
+
+        // Roderpedaler i fotutrymmet
+        if (spec.dualSeat) {
+          for (const px of [-0.27, 0.27]) {
+            const pedals = createRudderPedals(frameMat, rubberMat);
+            pedals.position.x = px;
+            root.add(pedals);
+          }
+        } else {
+          root.add(createRudderPedals(frameMat, rubberMat));
+        }
+
+        // Sidokonsoler fyllda med 3D-strömbrytare, vridreglage & säkringspaneler
+        for (const side of [-1, 1]) {
+          const sideConsole = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.26, 1.18), interiorMat);
+          sideConsole.position.set(side * (hullWidth - 0.14), 0.40, 0.02);
+          root.add(sideConsole);
+
+          const switchBank = createSwitchBank(9, 4, 0.038, 0.11, frameMat, rubberMat);
+          switchBank.position.set(side * (hullWidth - 0.14), 0.532, 0.02);
+          root.add(switchBank);
+        }
+
+        // Gasreglage / Mittpiedestal
+        root.add(createThrottleAssembly(spec, frameMat, rubberMat, interiorMat));
+
+        // 3. Pilotstol(ar)
+        if (spec.dualSeat) {
+          for (const sx of [-0.27, 0.27]) {
+            const seat = createPilotSeat(false, seatMat, cushionMat, frameMat);
+            seat.position.set(sx, -0.04, 0.16);
+            root.add(seat);
+          }
+        } else {
+          const seat = createPilotSeat(true, seatMat, cushionMat, frameMat);
+          seat.position.set(0, -0.04, 0.16);
+          root.add(seat);
+        }
+
+        // 4. Huvudinstrumentpanel & mjukt rundad antireflexkåpa (Glare Shield)
+        const panelWidth = spec.dualSeat ? 1.34 : 1.06;
+        const mainPanel = new THREE.Mesh(new THREE.BoxGeometry(panelWidth, 0.45, 0.23), interiorMat);
+        mainPanel.position.set(0, 0.43, -0.54);
+        mainPanel.rotation.x = -0.16;
+        root.add(mainPanel);
+
+        // Svängd framkant på instrumentkåpan + varningsindikatorer (Master Caution)
+        const coamingPts = [];
+        const halfSpan = panelWidth * 0.52;
+        for (let i = 0; i <= 28; i++) {
+          const t = (i / 28) * 2 - 1;
+          coamingPts.push(new THREE.Vector3(
+            t * halfSpan,
+            0.66 - Math.pow(Math.abs(t), 2.2) * 0.032,
+            -0.38 - Math.pow(Math.abs(t), 2) * 0.14
+          ));
+        }
+        const coamingLip = new THREE.Mesh(
+          new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coamingPts), 40, 0.025, 14, false),
+          rubberMat
+        );
+        root.add(coamingLip);
+
+        // Belysta Master Caution / Warning-knappar på glareskärmen
+        for (const cx of [-0.14, 0.14]) {
+          const warnLight = new THREE.Mesh(
+            new THREE.BoxGeometry(0.026, 0.016, 0.014),
+            new THREE.MeshBasicMaterial({ color: cx < 0 ? 0xf59e0b : 0xef4444 })
+          );
+          warnLight.position.set(cx, 0.652, -0.372);
+          root.add(warnLight);
+        }
+
+        // 5. Skräddarsydda instrumentdisplayer / analoga mätare per flygplan
+        if (spec.id === 'gripen') {
+          // JAS 39 Gripen E: Bred panoramaskärm (WAD) med rundad sarg
+          const wadBezel = new THREE.Mesh(
+            new THREE.ExtrudeGeometry(createRoundedRectShape(0.68, 0.25, 0.022), { depth: 0.02, bevelEnabled: false }),
+            rubberMat
+          );
+          wadBezel.position.set(0, 0.46, -0.432);
+          wadBezel.rotation.x = -0.16;
+          root.add(wadBezel);
+
+          const wadScreen = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.64, 0.16),
+            new THREE.MeshBasicMaterial({ map: gaugeTex, toneMapped: false })
+          );
+          wadScreen.position.set(0, 0.46, -0.410);
+          wadScreen.rotation.x = -0.16;
+          root.add(wadScreen);
+
+        } else if (spec.type === 'ga') {
+          // Cessna 172S: Klassiska runda mätare + Garmin radio-stack
+          const cessnaFace = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.18, 0.295),
+            new THREE.MeshBasicMaterial({ map: gaugeTex, toneMapped: false })
+          );
+          cessnaFace.position.set(0, 0.47, -0.422);
+          cessnaFace.rotation.x = -0.16;
+          root.add(cessnaFace);
+
+        } else {
+          // Boeing 737-800, F/A-18 Hornet & B-2 Spirit: Dubbla PFD + MFD + MCP autopilotpanel
+          const screens = spec.dualSeat
+            ? [
+                { x: -0.42, y: 0.47, w: 0.28, h: 0.23, tex: pfdTexture },
+                { x: 0.00,  y: 0.47, w: 0.40, h: 0.10, tex: null, live: true },
+                { x: 0.42,  y: 0.47, w: 0.28, h: 0.23, tex: pfdTexture }
+              ]
+            : [
+                { x: -0.31, y: 0.47, w: 0.22, h: 0.20, tex: mfdSystemTexture },
+                { x: 0.00,  y: 0.47, w: 0.40, h: 0.10, tex: null, live: true },
+                { x: 0.31,  y: 0.47, w: 0.22, h: 0.20, tex: mfdSystemTexture }
+              ];
+
+          for (const sc of screens) {
+            const bezelGeo = new THREE.ExtrudeGeometry(
+              createRoundedRectShape(sc.w + 0.026, sc.h + 0.026, 0.02),
+              { depth: 0.018, bevelEnabled: false }
+            );
+            const bezel = new THREE.Mesh(bezelGeo, rubberMat);
+            bezel.position.set(sc.x, sc.y, -0.432);
+            bezel.rotation.x = -0.16;
+            root.add(bezel);
+
+            const display = new THREE.Mesh(
+              new THREE.PlaneGeometry(sc.w, sc.h),
+              sc.live ? new THREE.MeshBasicMaterial({ map: gaugeTex, toneMapped: false }) : new THREE.MeshBasicMaterial({ map: sc.tex })
+            );
+            display.position.set(sc.x, sc.y, -0.412);
+            display.rotation.x = -0.16;
+            root.add(display);
+          }
+
+          // MCP Autopilotpanel under glareskärmen på Boeing 737-800
+          if (spec.type === 'airliner') {
+            const mcpSwitches = createSwitchBank(2, 14, 0.048, 0.028, frameMat, rubberMat);
+            mcpSwitches.position.set(0, 0.625, -0.415);
+            mcpSwitches.rotation.x = Math.PI * 0.36;
+            root.add(mcpSwitches);
+          }
+        }
+
+        // 6. Styrspak / Skulpterade Styrhorn (Yoke)
+        if (spec.dualSeat && spec.type !== 'stealth') {
+          for (const yx of [-0.27, 0.27]) {
+            const yokeGroup = new THREE.Group();
+            yokeGroup.position.set(yx, 0.44, -0.36);
+            const col = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.22, 14), frameMat);
+            col.rotation.x = Math.PI * 0.5;
+            col.position.z = -0.05;
+            yokeGroup.add(col);
+
+            const hub = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.055, 0.035), rubberMat);
+            hub.position.z = 0.04;
+            yokeGroup.add(hub);
+
+            const horn = createCurvedArchTube([
+              [-0.135, 0.075, 0.04],
+              [-0.125, -0.025, 0.04],
+              [0.000, -0.045, 0.04],
+              [0.125, -0.025, 0.04],
+              [0.135, 0.075, 0.04]
+            ], 0.017, rubberMat, 28);
+            yokeGroup.add(horn);
+            csYokes.push(yokeGroup);
+            root.add(yokeGroup);
+          }
+        } else {
+          const stickX = spec.id === 'gripen' ? 0.0 : (spec.dualSeat ? -0.46 : 0.34);
+          const stick = new THREE.Group();
+          stick.position.set(stickX, 0.25, -0.20);
+
+          const boot = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.044, 0.05, 16), rubberMat);
+          boot.position.y = 0.025;
+          const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.020, 0.22, 14), chromeMat);
+          shaft.position.y = 0.13;
+          const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.115, 14), rubberMat);
+          grip.position.set(0, 0.245, 0.01);
+          grip.rotation.x = 0.18;
+          const pickleBtn = new THREE.Mesh(
+            new THREE.SphereGeometry(0.006, 10, 10),
+            new THREE.MeshStandardMaterial({ color: 0xdc2626 })
+          );
+          pickleBtn.position.set(0, 0.295, -0.005);
+
+          stick.add(boot, shaft, grip, pickleBtn);
+          root.add(stick);
+          csStick = stick;
+        }
+
+        // 7. Rundad HUD (Head-Up Display) med kollimatorlins
+        if (spec.hasHUD) {
+          const hudX = spec.dualSeat ? -0.27 : 0;
+          const hudBase = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.036, 0.15), rubberMat);
+          hudBase.position.set(hudX, 0.68, -0.43);
+          root.add(hudBase);
+
+          const lens = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.068, 0.068, 0.012, 24),
+            glassMat
+          );
+          lens.position.set(hudX, 0.70, -0.43);
+          root.add(lens);
+
+          const hudRim = createRoundedWindow({
+            width: 0.235,
+            height: 0.20,
+            radius: 0.042,
+            border: 0.008,
+            depth: 0.012,
+            frameMat,
+            glassMat
+          });
+          hudRim.position.set(hudX, 0.805, -0.42);
+          hudRim.rotation.x = -0.34;
+          root.add(hudRim);
+
+          const hudGraphic = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.21, 0.18),
+            new THREE.MeshBasicMaterial({
+              map: hudTex,
+              transparent: true,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            })
+          );
+          hudGraphic.position.set(hudX, 0.805, -0.415);
+          hudGraphic.rotation.x = -0.34;
+          root.add(hudGraphic);
+        }
+
+        // =====================================================================
+        // 8. RUNDADE COCKPITRUTOR, HUVBÅGAR, HANDTAG & YTTRE DETALJER
+        // =====================================================================
+        if (spec.type === 'fighter') {
+          // F/A-18 har främre huvbåge; JAS 39 Gripen E har ramlös bubbelhuv utan stång framtill
+          if (spec.id !== 'gripen') {
+            const frontArch = createCurvedArchTube([
+              [-0.56, 0.64, -0.18],
+              [-0.45, 0.96, -0.42],
+              [-0.22, 1.10, -0.50],
+              [0.00, 1.13, -0.52],
+              [0.22, 1.10, -0.50],
+              [0.45, 0.96, -0.42],
+              [0.56, 0.64, -0.18]
+            ], 0.023, frameMat, 48);
+            root.add(frontArch);
+          }
+
+          const rearArch = createCurvedArchTube([
+            [-0.61, 0.66, 0.56],
+            [-0.51, 1.04, 0.56],
+            [-0.24, 1.20, 0.56],
+            [0.00, 1.23, 0.56],
+            [0.24, 1.20, 0.56],
+            [0.51, 1.04, 0.56],
+            [0.61, 0.66, 0.56]
+          ], 0.026, frameMat, 48);
+          root.add(rearArch);
+
+          // Rundade sarglister, handtag & backspeglar
+          for (const side of [-1, 1]) {
+            const sill = createCurvedArchTube([
+              [side * 0.44, 0.64, -0.60],
+              [side * 0.56, 0.64, -0.18],
+              [side * 0.60, 0.65, 0.20],
+              [side * 0.61, 0.66, 0.56]
+            ], 0.021, rubberMat, 32);
+            root.add(sill);
+
+            if (spec.id !== 'gripen') {
+              // Handtag längs främre huvbågen
+              const grabHandle = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.006, 8, 16, Math.PI), chromeMat);
+              grabHandle.position.set(side * 0.42, 0.95, -0.40);
+              grabHandle.rotation.z = side * -0.55;
+              root.add(grabHandle);
+
+              const mirrorGeo = new THREE.ExtrudeGeometry(createRoundedRectShape(0.076, 0.038, 0.013), {
+                depth: 0.015,
+                bevelEnabled: true,
+                bevelThickness: 0.003,
+                bevelSize: 0.003,
+                bevelSegments: 2
+              });
+              const mirror = new THREE.Mesh(mirrorGeo, frameMat);
+              mirror.position.set(side * 0.21, 1.09, -0.45);
+              mirror.rotation.y = side > 0 ? -0.32 : 0.32;
+              root.add(mirror);
+            }
+
+            // Yttre luftintag på sidorna
+            const intake = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.36, 0.95), hullMat);
+            intake.position.set(side * 0.68, 0.46, 0.18);
+            root.add(intake);
+
+            const intakeLip = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.37, 0.04), rubberMat);
+            intakeLip.position.set(side * 0.68, 0.46, -0.30);
+            root.add(intakeLip);
+          }
+
+          // Välvt bubbelglas över hela cockpit
+          const bubble = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.57, 0.61, 1.18, 44, 1, true, -Math.PI * 0.5, Math.PI),
+            glassMat
+          );
+          bubble.rotation.z = Math.PI * 0.5;
+          bubble.rotation.y = Math.PI * 0.5;
+          bubble.position.set(0, 0.65, 0.02);
+          root.add(bubble);
+
+          // IRST-sensor & Canardvingar på Gripen E
+          if (spec.hasCanards) {
+            const irst = new THREE.Mesh(new THREE.SphereGeometry(0.038, 16, 16), glassMat);
+            irst.position.set(0, 0.67, -0.78);
+            root.add(irst);
+
+            for (const side of [-1, 1]) {
+              const canard = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.026, 0.36), hullMat);
+              canard.position.set(side * 0.84, 0.54, -1.04);
+              canard.rotation.y = side * -0.36;
+              root.add(canard);
+            }
+          }
+
+        } else if (spec.type === 'ga') {
+          // Cessna 172S: Välvd rundad vindruta, kompass, solskydd, propeller & vingstöttor
+          const frontWindshield = createRoundedWindow({
+            width: 1.24,
+            height: 0.54,
+            radius: 0.14,
+            border: 0.036,
+            depth: 0.032,
+            bendRadius: 1.2,
+            frameMat,
+            glassMat,
+            sealMat: rubberMat
+          });
+          frontWindshield.position.set(0, 0.90, -0.45);
+          frontWindshield.rotation.x = -0.40;
+          root.add(frontWindshield);
+
+          // Magnetkompass & fällbara tonade solskydd
+          const compass = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.042, 16), rubberMat);
+          compass.position.set(0, 1.08, -0.34);
+          root.add(compass);
+
+          for (const sx of [-1, 1]) {
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.008), glassMat);
+            visor.position.set(sx * 0.30, 1.12, -0.30);
+            visor.rotation.x = -0.65;
+            root.add(visor);
+
+            const aPillar = createCurvedArchTube([
+              [sx * 0.66, 0.65, -0.34],
+              [sx * 0.64, 0.94, -0.46],
+              [sx * 0.58, 1.18, -0.32]
+            ], 0.022, frameMat, 28);
+            root.add(aPillar);
+
+            const sideWin = createRoundedWindow({
+              width: 0.82,
+              height: 0.44,
+              radius: 0.13,
+              border: 0.034,
+              depth: 0.028,
+              frameMat,
+              glassMat,
+              sealMat: rubberMat
+            });
+            sideWin.position.set(sx * 0.72, 0.91, 0.12);
+            sideWin.rotation.y = sx * Math.PI * 0.5;
+            sideWin.rotation.x = sx * -0.10;
+            root.add(sideWin);
+
+            // Yttre vingstötta utanför sidofönstret
+            const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 1.45, 12), hullMat);
+            strut.position.set(sx * 1.18, 0.86, 0.08);
+            strut.rotation.z = sx * -0.68;
+            root.add(strut);
+          }
+
+          // Spinner & tvåbladig propeller på nosen
+          const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.32, 24), chromeMat);
+          spinner.rotation.x = -Math.PI * 0.5;
+          spinner.position.set(0, 0.44, -2.36);
+          root.add(spinner);
+
+          const propBlade = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.09, 0.018), rubberMat);
+          propBlade.position.set(0, 0.44, -2.26);
+          propBlade.rotation.z = 0.42;
+          root.add(propBlade);
+
+          const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.06, 1.16), hullMat);
+          cabinRoof.position.set(0, 1.21, 0.18);
+          root.add(cabinRoof);
+
+        } else if (spec.type === 'airliner') {
+          // Boeing 737-800: 6 rundade fönster med gummilist, vindrutetorkare & overhead-panel
+          for (const side of [-1, 1]) {
+            const fwdWin = createRoundedWindow({
+              width: 0.62,
+              height: 0.42,
+              radius: 0.10,
+              border: 0.038,
+              depth: 0.042,
+              bendRadius: 1.7,
+              frameMat,
+              glassMat,
+              sealMat: rubberMat
+            });
+            fwdWin.position.set(side * 0.36, 0.89, -0.47);
+            fwdWin.rotation.set(-0.42, side * -0.22, 0, 'YXZ');
+            root.add(fwdWin);
+
+            // Vindrutetorkare på utsidan
+            const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.32, 0.012), rubberMat);
+            wiper.position.set(side * 0.24, 0.86, -0.52);
+            wiper.rotation.set(-0.42, side * -0.22, side * 0.28, 'YXZ');
+            root.add(wiper);
+
+            const midWin = createRoundedWindow({
+              width: 0.56,
+              height: 0.39,
+              radius: 0.11,
+              border: 0.036,
+              depth: 0.038,
+              frameMat,
+              glassMat,
+              sealMat: rubberMat
+            });
+            midWin.position.set(side * 0.73, 0.90, -0.06);
+            midWin.rotation.set(-0.14, side * Math.PI * 0.46, 0, 'YXZ');
+            root.add(midWin);
+
+            const aftWin = createRoundedWindow({
+              width: 0.44,
+              height: 0.35,
+              radius: 0.11,
+              border: 0.036,
+              depth: 0.038,
+              frameMat,
+              glassMat,
+              sealMat: rubberMat
+            });
+            aftWin.position.set(side * 0.75, 0.91, 0.46);
+            aftWin.rotation.set(-0.10, side * Math.PI * 0.5, 0, 'YXZ');
+            root.add(aftWin);
+          }
+
+          // Detaljerad Overhead-panel i taket
+          const overhead = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 0.95), hullMat);
+          overhead.position.set(0, 1.15, 0.08);
+          overhead.rotation.x = 0.12;
+          root.add(overhead);
+
+          const ovhSwitches = createSwitchBank(8, 8, 0.065, 0.075, frameMat, rubberMat);
+          ovhSwitches.position.set(0, 1.105, 0.06);
+          ovhSwitches.rotation.x = Math.PI + 0.12;
+          root.add(ovhSwitches);
+
+        } else {
+          // B-2 Spirit: Fyra stora rundade stealth-fönster + overhead-panel
+          for (const side of [-1, 1]) {
+            const innerWin = createRoundedWindow({
+              width: 0.60,
+              height: 0.38,
+              radius: 0.11,
+              border: 0.040,
+              depth: 0.045,
+              bendRadius: 1.55,
+              frameMat,
+              glassMat,
+              sealMat: rubberMat
+            });
+            innerWin.position.set(side * 0.34, 0.87, -0.49);
+            innerWin.rotation.set(-0.46, side * -0.18, 0, 'YXZ');
+            root.add(innerWin);
+
+            const outerWin = createRoundedWindow({
+              width: 0.58,
+              height: 0.36,
+              radius: 0.11,
+              border: 0.040,
+              depth: 0.045,
+              bendRadius: 1.55,
+              frameMat,
+              glassMat,
+              sealMat: rubberMat
+            });
+            outerWin.position.set(side * 0.71, 0.87, -0.18);
+            outerWin.rotation.set(-0.34, side * -0.86, 0, 'YXZ');
+            root.add(outerWin);
+          }
+
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.07, 0.92), hullMat);
+          roof.position.set(0, 1.08, 0.14);
+          root.add(roof);
+
+          const stealthOvh = createSwitchBank(5, 7, 0.065, 0.075, frameMat, rubberMat);
+          stealthOvh.position.set(0, 1.04, 0.12);
+          stealthOvh.rotation.x = Math.PI;
+          root.add(stealthOvh);
+        }
+
+        return { root: csRoot, stick: csStick, yokes: csYokes, throttle: csThrottle };
+      }
+
+      function build(id) {
+        csRoot = null; csStick = null; csThrottle = null; csYokes.length = 0;
+        buildCockpitModel(id);
+        return { root: csRoot, stick: csStick, yokes: csYokes, throttle: csThrottle };
+      }
+      return { build: build };
+    })();
+
     function buildCockpit(id) {
       if (cockpit) scene.remove(cockpit);
-      const g = new THREE.Group();
-      const dark = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: .8 });
-      const frame = new THREE.MeshStandardMaterial({ color: (id === 2 || id === 3) ? 0xe5e7eb : 0x334155, roughness: .6, metalness: .2 });
-      const black = new THREE.MeshStandardMaterial({ color: 0x0b0f14, roughness: .7 });
-      const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); g.add(m); return m; };
+      yoke = null;
       const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256; gaugeCtx = cv.getContext('2d');
       gaugeTex = new THREE.CanvasTexture(cv); gaugeTex.anisotropy = 4;
-      const dashY = id === 1 ? -.34 : -.32, dashZ = id === 3 ? -.85 : -.75;
-      add(new THREE.BoxGeometry(id === 1 ? 1.0 : 1.9, .42, .35), dark, 0, dashY - .02, dashZ - .14);
-      add(new THREE.BoxGeometry(id === 1 ? 1.05 : 1.95, .05, .3), black, 0, dashY + .2, dashZ - .1);
-      add(new THREE.PlaneGeometry(id === 1 ? .92 : 1.2, id === 1 ? .23 : .3), new THREE.MeshBasicMaterial({ map: gaugeTex, toneMapped: false }), 0, dashY, dashZ + .035, -.25);
       if (id === 1 || id === 4 || id === 5) {
-        // Jetcockpit: mörk ram, HUD med pitch ladder, centrisk spak (Gripen, F/A-18, B-2)
-        add(new THREE.TorusGeometry(.62, .025, 8, 24, Math.PI), frame, 0, -.12, -.72);
-        add(new THREE.BoxGeometry(.03, .03, 1.6), frame, 0, .5, -.05);
         const hc = document.createElement('canvas'); hc.width = 256; hc.height = 256; hudCtx = hc.getContext('2d');
         hudTex = new THREE.CanvasTexture(hc);
-        add(new THREE.PlaneGeometry(.3, .3), new THREE.MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false, toneMapped: false }), 0, .02, -.62);
-        add(new THREE.BoxGeometry(.32, .015, .06), black, 0, -.13, -.62);
-        // Tonat kanopyglas + sidokonsoler med MFD-skärmar (F/A-18 & B-2)
-        if (id === 4 || id === 5) {
-          add(new THREE.PlaneGeometry(1.5, 1.05), new THREE.MeshBasicMaterial({ color: 0x9ec9ee, transparent: true, opacity: .07, depthWrite: false }), 0, .2, -.98, .32);
-          [-1, 1].forEach(sd => {
-            add(new THREE.BoxGeometry(.34, .05, .5), dark, sd * .58, -.16, -.6);
-            add(new THREE.PlaneGeometry(.28, .2), new THREE.MeshBasicMaterial({ color: 0x0c4a6e, toneMapped: false }), sd * .58, -.12, -.35, -.9);
-          });
-        }
-        yoke = new THREE.Group(); yoke.position.set(0, -.62, -.38);
-        const st = new THREE.Mesh(new THREE.CylinderGeometry(.018, .022, .28, 8), black); st.position.y = .14; yoke.add(st);
-        const grip = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .09, 8), dark); grip.position.y = .3; yoke.add(grip);
-        g.add(yoke);
-      } else {
-        hudCtx = null;
-        [-1, 1].forEach(sd => {
-          add(new THREE.BoxGeometry(.06, .9, .06), frame, sd * (id === 3 ? .78 : .82), .2, -.72, -.45, 0, sd * .12);
-          add(new THREE.BoxGeometry(.04, .5, 1.2), frame, sd * .95, .05, -.1);
-        });
-        add(new THREE.BoxGeometry(1.9, .08, .6), frame, 0, .62, -.5);
-        if (id === 3) { add(new THREE.BoxGeometry(.05, .8, .05), frame, 0, .2, -.78, -.45); add(new THREE.BoxGeometry(.5, .25, .4), dark, .05, -.55, -.35); }
-        if (id === 2) {
-          const wm = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: .3 });
-          [-1, 1].forEach(sd => add(new THREE.BoxGeometry(5.5, .15, 1.6), wm, sd * 3.6, .78, .2));
-        }
-        yoke = new THREE.Group(); yoke.position.set(id === 3 ? -.02 : 0, -.36, -.48);
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(.02, .02, .3, 8), black); col.rotation.x = Math.PI / 2; col.position.z = -.15; yoke.add(col);
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(.3, .03, .03), black); yoke.add(bar);
-        [-1, 1].forEach(sd => { const h = new THREE.Mesh(new THREE.BoxGeometry(.03, .1, .035), dark); h.position.set(sd * .15, .04, 0); yoke.add(h); });
-        g.add(yoke);
-      }
+      } else { hudCtx = null; hudTex = null; }
+      // Cockpit Studio: detaljerad 3D-cockpit i pilotvyn (hela planet göms – exteriören påverkas inte)
+      const built = cockpitStudio.build(id);
+      const g = new THREE.Group();
+      // Pilotens ögonpunkt i studiomodellen (0, 0.93, 0.06; x -0.27 för dubbelhytt) centreras mot kameran
+      built.root.position.set((id === 2 || id === 3 || id === 5) ? 0.27 : 0, -0.93, -0.06);
+      g.add(built.root);
       g.traverse(o => { if (o.isMesh) o.renderOrder = 10; });
       g.visible = false;
       scene.add(g); cockpit = g;
+      cockpit.userData.studioYokes = built.yokes || [];
+      cockpit.userData.studioStick = built.stick || null;
+      cockpit.userData.studioThrottle = built.throttle || null;
+      yoke = built.stick || built.yokes[0] || null;
     }
 
     function gauge(c, x, y, r, label) {
@@ -22604,15 +23807,20 @@ const ArchHelpers = {
       if (!cockpit) return;
       const on = S.camMode === 1 && !S.crashed;
       cockpit.visible = on;
-      plane.visible = !on;
+      plane.visible = !on; // Cockpitvyn påverkar aldrig planets exteriör
       if (!on) return;
       cockpit.position.copy(camBase); cockpit.quaternion.copy(S.q);
-      if (yoke) {
+      const ys = cockpit.userData.studioYokes || [];
+      if (ys.length === 1) ys[0].rotation.set(S.ci.p * .2, 0, -S.ci.r * .25);
+      else if (ys.length > 1) ys.forEach(yk => { yk.rotation.set(0, 0, -S.ci.r * .6); });
+      else if (yoke) {
         if (currentId === 1 || currentId === 4 || currentId === 5) yoke.rotation.set(S.ci.p * .25, 0, -S.ci.r * .3);
         else { yoke.rotation.set(0, 0, -S.ci.r * .7); yoke.position.z = -.48 + S.ci.p * .06; }
       }
+      if (cockpit.userData.studioThrottle) cockpit.userData.studioThrottle.position.z = -0.20 - S.throttle * .05;
       if (++gFrame % 2 === 0) drawGauges();
     }
+
 
     // =====================================================================
     // HIMMELSFLYG 3D – SPELMOTOR (5× EUROPA-VÄRLD)

@@ -77,11 +77,15 @@ ok(/kan inte starta en testning under en pågående resa/.test(game), 'Testning 
 // 10. Hjälptexten nämner bomb + testning
 ok(/B-2:<\/b> Space fäll bomb · <b>🏆-knappen:<\/b> testning/.test(html), 'Hjälptexten dokumenterar bombtangenten och testläget');
 
-// 11. Fin cockpitvy: jetcockpit med HUD för F/A-18 & B-2 (inte Cessna-stil med styrspak)
-ok(/if \(id === 1 \|\| id === 4 \|\| id === 5\) \{[\s\S]{0,80}Jetcockpit/.test(game), 'F/A-18 & B-2 får jetcockpit (samma stil som Gripen) i pilotvyn');
-ok(/\(id === 2 \|\| id === 3\) \? 0xe5e7eb : 0x334155/.test(game), 'Jet-ramar är mörka, bara Cessna/737 har ljus ram');
-ok(/Tonat kanopyglas \+ sidokonsoler[\s\S]{0,700}0x0c4a6e/.test(game), 'F/A-18 & B-2 har tonat kanopyglas + sidokonsoler med MFD-skärmar');
-ok(/if \(currentId === 1 \|\| currentId === 4 \|\| currentId === 5\) yoke\.rotation\.set\(S\.ci\.p \* \.25/.test(game), 'Spaken (inte styrspaken) rör sig med styrintaget i alla jetcockpits');
+// 11. Fin cockpitvy: Cockpit Studio – detaljerade 3D-cockpits i pilotvyn (påverkar inte exteriören)
+ok(/const cockpitStudio = \(function \(\) \{/.test(game) && /function buildCockpitModel\(modelId\)/.test(game), 'Cockpit Studio-modulen med detaljerade 3D-cockpits är inporterad');
+ok(/cockpitStudio\.build\(id\)/.test(game), 'buildCockpit bygger cockpit via Cockpit Studio för alla 5 plan');
+ok(/built\.root\.position\.set\(\(id === 2 \|\| id === 3 \|\| id === 5\) \? 0\.27 : 0, -0\.93, -0\.06\)/.test(game), 'Pilotens ögonpunkt (0, 0.93, 0.06; x -0.27 dubbelhytt) ligger i kameran i pilotvyn');
+ok(/plane\.visible = !on/.test(game), 'Hela planet göms i cockpitvyn – exteriören påverkas inte');
+ok(/studioYokes \|\| \[\]/.test(game) && /studioThrottle/.test(game) && /csStick = stick;/.test(game) && /csThrottle = grip;/.test(game), 'Studio-spak (-ar) och HOTAS-gas animeras av styrintag och gasreglage');
+ok(/map: hudTex,/.test(game), 'HUD-kombinern visar spelets live-HUD (hudTex) med pitch ladder');
+ok(/map: gaugeTex, toneMapped: false/.test(game), 'Instrumentpanelen visar spelets live-instrument (gaugeTex)');
+ok(/spec = SPECS\[modelId\] \|\| SPECS\[1\];/.test(game) && /id: 'hornet'/.test(game) && /id: 'b2'/.test(game), 'Alla 5 plan har egna Cockpit Studio-specifikationer (Gripen, Cessna, 737, F/A-18, B-2)');
 
 // 12. Syntaxkontroll: node --check på båda skriptblocken
 for (const [name, src] of [['block 1', game], ['block 2', systems]]) {
